@@ -523,6 +523,10 @@ async function showSettings() {
     };
     return el("li", {}, form);
   }), "Networks appear here once you have used them.");
+  const spike = $("spike").elements;
+  spike.on.checked = config.spike.on;
+  spike.gb.value = config.spike.gb;
+  $("spike-missing").hidden = config.spike.available;
   showPackages();
 }
 
@@ -653,6 +657,11 @@ $("network").onchange = render;
 $("custom").onsubmit = (e) => e.preventDefault();
 $("limit").elements.scope.onchange = targets;
 $("has-night").onchange = night;
+$("spike").onsubmit = (e) => {
+  e.preventDefault();
+  const { on, gb } = e.target.elements;
+  save("/api/spike", { on: on.checked, gb: gb.value });
+};
 $("saver").onchange = (e) => save("/api/saver", { on: e.target.checked });
 $("package").elements.starts.onchange = () => {
   const { starts, ends } = $("package").elements;

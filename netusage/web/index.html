@@ -144,6 +144,13 @@
           <p class="muted">Ubuntu then holds back automatic updates, including security updates, until you renew the package. Browsing, streaming and your own downloads are not blocked. Snap apps may still update.</p>
           <p id="saver-state"></p>
         </div>
+        <form id="spike" class="card fields">
+          <h2>Spike alerts</h2>
+          <label class="check"><input type="checkbox" name="on"> Tell me when one app uses a lot of data</label>
+          <label>More than, GB in 30 minutes <input name="gb" type="number" min="0.01" step="0.01" required></label>
+          <button type="submit">Save</button>
+          <p class="muted" id="spike-missing" hidden>Needs per-app tracking, which is not installed. See the README.</p>
+        </form>
       </div>
       <form id="package" class="card fields">
         <h2 id="package-title">Add a package</h2>

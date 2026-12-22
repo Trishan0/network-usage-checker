@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import date
 
-from . import alerts, apps, db as database, history, net, queries, server
+from . import alerts, apps, db as database, history, net, queries, server, spikes
 from .collector import Collector
 from .saver import Saver
 
@@ -27,6 +27,7 @@ def run(port):
         signal.signal(sig, lambda *_: stop.set())
     logging.info("dashboard on http://127.0.0.1:%d", port)
     last = None
+    next_spike_check = 0
     while not stop.is_set():
         try:
             now = time.monotonic()
@@ -47,6 +48,12 @@ def run(port):
             saver.tick(int(time.time()), collector.active_names)
         except Exception:
             logging.exception("data saver failed; retrying")
+        if time.monotonic() >= next_spike_check:
+            next_spike_check = time.monotonic() + 60
+            try:
+                spikes.check(db, time.time(), alerts.notify)
+            except Exception:
+                logging.exception("spike check failed; retrying")
         stop.wait(INTERVAL)
     collector.tick(time.time())
     saver.release(int(time.time()))

@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS package_alerts(
   package_id INTEGER, threshold INTEGER, PRIMARY KEY(package_id, threshold));
 -- Networks the data saver marked as metered, to put back later.
 CREATE TABLE IF NOT EXISTS metered(conn_id TEXT PRIMARY KEY, original TEXT, boot_id TEXT);
+-- Apps already reported for the data spike they are in.
+CREATE TABLE IF NOT EXISTS spikes(app TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 """
 

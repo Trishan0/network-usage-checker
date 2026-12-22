@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import alerts, apps, db as database
-from . import packages, queries
+from . import packages, queries, spikes
 
 WEB = Path(__file__).parent / "web"
 PORT = 8765
@@ -121,6 +121,7 @@ class Handler(BaseHTTPRequestHandler):
                 "billing_day": int(database.get_setting(db, "billing_day", 1)),
                 "connections": [dict(r) for r in db.execute(
                     "SELECT * FROM connections ORDER BY name")],
+                "spike": spikes.settings(db),
                 "saver": {"on": database.get_setting(db, "data_saver", "") == "1",
                           **self.server.live().get("saver", {})},
                 "packages": packages.all_statuses(db, int(time.time())),
@@ -178,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
             packages.save(db, data, int(time.time()))
         elif path == "/api/package/delete":
             packages.delete(db, int(data["id"]))
+        elif path == "/api/spike":
+            spikes.save(db, data["on"], data["gb"])
         elif path == "/api/saver":
             database.set_setting(db, "data_saver", "1" if data["on"] is True else "")
         elif path == "/api/billing":

@@ -147,6 +147,8 @@ header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-betwe
 #package label.check { flex-basis: 100%; display: flex; gap: 8px; align-items: center; }
 #package label.check input { width: auto; }
 label.check { display: flex; gap: 8px; align-items: center; }
+#spike label.check { display: flex; flex: 1 0 100%; font-size: 14px; color: var(--ink); }
+#spike p { flex: 1 0 100%; }
 fieldset { flex: 1 0 100%; border: 0; margin: 0; padding: 0; min-width: 0; }
 #old-packages summary { padding: 8px 0; }
 
