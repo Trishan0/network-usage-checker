@@ -1,7 +1,7 @@
 {
   "uuid": "netusage@trishan0",
   "name": "Network Usage",
-  "description": "Today's data usage in the top bar, per network.",
+  "description": "Today's data usage and speed in the top bar, with the package balance.",
   "shell-version": ["46", "47", "48", "49", "50"],
   "url": "https://github.com/Trishan0/network-usage-checker"
 }

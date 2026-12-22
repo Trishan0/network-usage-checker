@@ -15,7 +15,7 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.7.0_all.deb
+    sudo apt install ./dist/netusage_0.8.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
 Use one method, not both. After either, log out and in, then
@@ -52,6 +52,13 @@ for up to 60 days.
 With per-app tracking installed, you get a notification when one app uses more
 than 2 GB within half an hour, so you can stop it. Local traffic is not counted.
 Change the size or switch it off on the Packages page.
+
+## Top bar
+
+The GNOME widget shows today's total and the download speed. Its menu adds the
+connected network's package (data left, and when it runs out or expires), the
+apps using data now and today's usage per network. After updating the widget,
+log out and back in.
 
 ## Import earlier usage
 

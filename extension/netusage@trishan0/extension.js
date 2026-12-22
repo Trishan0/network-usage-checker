@@ -28,6 +28,18 @@ function row(name, value, style = '') {
     return item;
 }
 
+const day = seconds => GLib.DateTime.new_from_unix_local(seconds).format('%e %b').trim();
+
+function bar(share, style) {
+    const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
+    const track = new St.BoxLayout({style_class: 'netusage-track'});
+    const fill = new St.Widget({style_class: `netusage-fill ${style}`});
+    fill.style = `width: ${Math.round(260 * Math.min(1, Math.max(0, share)))}px;`;
+    track.add_child(fill);
+    item.add_child(track);
+    return item;
+}
+
 const Indicator = GObject.registerClass(
 class Indicator extends PanelMenu.Button {
     _init() {
@@ -39,6 +51,11 @@ class Indicator extends PanelMenu.Button {
         }));
         this._label = new St.Label({text: '…', y_align: Clutter.ActorAlign.CENTER});
         box.add_child(this._label);
+        this._speed = new St.Label({
+            y_align: Clutter.ActorAlign.CENTER,
+            style_class: 'netusage-speed',
+        });
+        box.add_child(this._speed);
         this.add_child(box);
 
         this._list = new PopupMenu.PopupMenuSection();
@@ -73,6 +90,7 @@ class Indicator extends PanelMenu.Button {
                     if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
                         return;
                     this._label.text = '—';
+                    this._speed.text = '';
                     this._list.removeAll();
                     this._list.addMenuItem(row('Tracker is not running', ''));
                 }
@@ -81,15 +99,19 @@ class Indicator extends PanelMenu.Button {
 
     _show(data) {
         this._label.text = size(data.rx + data.tx);
+        this._speed.text = `↓ ${size(data.live.rx_rate)}/s`;
         this._list.removeAll();
         const add = (...args) => this._list.addMenuItem(row(...args));
         add('Today', size(data.rx + data.tx), 'netusage-total');
         add('Download / Upload', `↓ ${size(data.rx)}  ↑ ${size(data.tx)}`);
         add('Speed', `↓ ${size(data.live.rx_rate)}/s  ↑ ${size(data.live.tx_rate)}/s`);
+        if (data.package)
+            this._showPackage(data.package);
         if (data.live.apps?.length) {
             this._list.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Using data now'));
-            for (const a of data.live.apps.slice(0, 4))
-                add(a.name, `↓ ${size(a.rx_rate)}/s  ↑ ${size(a.tx_rate)}/s`);
+            data.live.apps.slice(0, 4).forEach((a, i) =>
+                add(a.name, `↓ ${size(a.rx_rate)}/s  ↑ ${size(a.tx_rate)}/s`,
+                    i ? '' : 'netusage-total'));
         }
         this._list.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('By network'));
         const active = new Set(data.live.networks);
@@ -97,6 +119,20 @@ class Indicator extends PanelMenu.Button {
             add(`${active.has(n.name) ? '● ' : ''}${n.name}`, size(n.rx + n.tx));
         if (!data.networks.length)
             add('No usage yet today', '');
+    }
+
+    _showPackage(p) {
+        const share = p.used / p.bytes;
+        const state = p.left <= 0 ? 'netusage-over'
+            : share >= 0.8 || p.short ? 'netusage-near' : '';
+        const name = [p.network, p.name].filter(Boolean).join(', ');
+        this._list.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(name));
+        this._list.addMenuItem(row(p.left < 0 ? 'Over the package' : 'Data left',
+            `${size(Math.abs(p.left))} of ${size(p.bytes)}`, `netusage-total ${state}`));
+        this._list.addMenuItem(bar(share, state));
+        this._list.addMenuItem(p.short && p.left > 0
+            ? row('Runs out at this rate', day(p.runs_out), state)
+            : row('Expires', day(p.ends)));
     }
 
     destroy() {
