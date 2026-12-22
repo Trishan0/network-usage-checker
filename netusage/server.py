@@ -170,6 +170,7 @@ class Handler(BaseHTTPRequestHandler):
                 "connections": [dict(r) for r in db.execute(
                     "SELECT * FROM connections ORDER BY name")],
                 "spike": spikes.settings(db),
+                "notify": {k: alerts.wanted(db, k) for k in alerts.KINDS},
                 "saver": {"on": database.get_setting(db, "data_saver", "") == "1",
                           **self.server.live().get("saver", {})},
                 "packages": packages.all_statuses(db, int(time.time())),
@@ -232,6 +233,10 @@ class Handler(BaseHTTPRequestHandler):
             packages.save(db, data, int(time.time()))
         elif path == "/api/package/delete":
             packages.delete(db, int(data["id"]))
+        elif path == "/api/notify":
+            if data["kind"] not in alerts.KINDS:
+                raise ValueError("unknown notification")
+            database.set_setting(db, "notify_" + data["kind"], "1" if data["on"] is True else "")
         elif path == "/api/spike":
             spikes.save(db, data["on"], data["gb"])
         elif path == "/api/quality":

@@ -7,6 +7,8 @@ from . import packages, queries
 
 THRESHOLDS = (100, 80)
 NAMES = {"day": "Daily", "week": "Weekly", "month": "Monthly"}
+# Kinds of notification that can be switched off. Spike alerts have their own switch.
+KINDS = ("limits", "packages", "saver", "weekly")
 
 
 def human(n):
@@ -34,6 +36,22 @@ def notify(title, body, critical):
         ["notify-send", "--app-name=Network Usage",
          "--urgency=" + ("critical" if critical else "normal"), "--", title, body],
         check=False, timeout=10)
+
+
+def wanted(db, kind):
+    return database.get_setting(db, "notify_" + kind, "1") == "1"
+
+
+def gated(db, kind, send=notify):
+    """`send`, silent while that kind is switched off.
+
+    The checks still record what they would have said, so switching a kind back
+    on does not release a backlog.
+    """
+    def quiet(title, body, critical):
+        if wanted(db, kind):
+            send(title, body, critical)
+    return quiet
 
 
 def check_packages(db, now, send=notify):

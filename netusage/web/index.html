@@ -184,6 +184,14 @@
           <p class="muted">Ubuntu then holds back automatic updates, including security updates, until you renew the package. Browsing, streaming and your own downloads are not blocked. Snap apps may still update.</p>
           <p id="saver-state"></p>
         </div>
+        <div class="card" id="notify">
+          <h2>Notifications</h2>
+          <label class="check"><input type="checkbox" data-kind="limits"> Data limits at 80% and 100%</label>
+          <label class="check"><input type="checkbox" data-kind="packages"> Packages running low or expiring</label>
+          <label class="check"><input type="checkbox" data-kind="saver"> Data saver switching on</label>
+          <label class="check"><input type="checkbox" data-kind="weekly"> Weekly summary</label>
+          <p class="muted">Spike alerts have their own switch below.</p>
+        </div>
         <form id="spike" class="card fields">
           <h2>Spike alerts</h2>
           <label class="check"><input type="checkbox" name="on"> Tell me when one app uses a lot of data</label>

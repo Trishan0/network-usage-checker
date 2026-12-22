@@ -19,7 +19,7 @@ def run(port):
     db = database.connect()
     manager = net.NetworkManager()
     collector = Collector(db, manager)
-    saver = Saver(db, manager, collector.boot, alerts.notify)
+    saver = Saver(db, manager, collector.boot, alerts.gated(db, "saver"))
     state = {"rx_rate": 0, "tx_rate": 0, "networks": []}
     quality = Quality(db)
     speed = Speedtest()
@@ -46,8 +46,8 @@ def run(port):
                 state.update(rx_rate=int(rx / seconds), tx_rate=int(tx / seconds),
                              networks=names)
             last = now
-            alerts.check(db, date.today())
-            alerts.check_packages(db, int(time.time()))
+            alerts.check(db, date.today(), alerts.gated(db, "limits"))
+            alerts.check_packages(db, int(time.time()), alerts.gated(db, "packages"))
         except Exception:
             logging.exception("collection failed; retrying")
         try:
@@ -68,7 +68,7 @@ def run(port):
             except Exception:
                 logging.exception("spike check failed; retrying")
             try:
-                weekly.check(db, time.time(), alerts.notify)
+                weekly.check(db, time.time(), alerts.gated(db, "weekly"))
             except Exception:
                 logging.exception("weekly summary failed; retrying")
         stop.wait(INTERVAL)

@@ -612,6 +612,7 @@ async function showSettings() {
     };
     return el("li", {}, form);
   }), "Networks appear here once you have used them.");
+  for (const box of $("notify").querySelectorAll("input")) box.checked = config.notify[box.dataset.kind];
   const spike = $("spike").elements;
   spike.on.checked = config.spike.on;
   spike.gb.value = config.spike.gb;
@@ -765,6 +766,7 @@ $("package").elements.starts.onchange = () => {
   if (starts.value && !ends.value) ends.value = local(new Date(new Date(starts.value).getTime() + 30 * 86400000));
 };
 $("package-cancel").onclick = () => packageForm("add");
+$("notify").onchange = (e) => save("/api/notify", { kind: e.target.dataset.kind, on: e.target.checked });
 $("restore").onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target, note = $("restore-state");
