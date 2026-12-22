@@ -123,6 +123,14 @@ class ReportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.report(date(2000, 1, 1), date(2026, 1, 1), "hour")
 
+    def test_limits_follow_a_rename_and_retag(self):
+        database.edit_connection(self.db, "a", "", "SLT")
+        self.db.execute("INSERT INTO limits VALUES(1,'day','network','CREDE (2.4GHz)',9)")
+        self.db.execute("INSERT INTO limits VALUES(2,'day','tag','SLT',9)")
+        database.edit_connection(self.db, "a", "CREDE", "Home")
+        got = [r[0] for r in self.db.execute("SELECT target FROM limits ORDER BY id")]
+        self.assertEqual(got, ["CREDE", "Home"])
+
     def test_alert_fires_once_per_threshold(self):
         self.db.execute("INSERT INTO limits VALUES(1,'day','all','',130)")
         sent = []

@@ -41,6 +41,7 @@ def connect(path=None):
     db = sqlite3.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA synchronous=NORMAL")  # no disk sync on every 2 s commit
     db.executescript(SCHEMA)
     return db
 
@@ -59,6 +60,27 @@ def save_connection(db, conn_id, name, kind):
         "INSERT INTO connections(id, name, type) VALUES(?,?,?) "
         "ON CONFLICT(id) DO UPDATE SET name = excluded.name, type = excluded.type",
         (conn_id, name, kind))
+
+
+def edit_connection(db, conn_id, alias, tag):
+    """Rename or retag a network, moving any limits that follow the old value."""
+    old = db.execute("SELECT name, alias, tag FROM connections WHERE id=?",
+                     (conn_id,)).fetchone()
+    if old is None:
+        raise ValueError("unknown network")
+    db.execute("UPDATE connections SET alias=?, tag=? WHERE id=?",
+               (alias, tag, conn_id))
+    moves = (("network", old["alias"] or old["name"], alias or old["name"],
+              "COALESCE(NULLIF(alias, ''), name)"),
+             ("tag", old["tag"], tag, "tag"))
+    for scope, before, after, column in moves:
+        if not before or not after or before == after or db.execute(
+                f"SELECT 1 FROM connections WHERE {column}=?", (before,)).fetchone():
+            continue
+        # A limit already set on the new value wins over the one being moved.
+        db.execute("UPDATE OR IGNORE limits SET target=? WHERE scope=? AND target=?",
+                   (after, scope, before))
+        db.execute("DELETE FROM limits WHERE scope=? AND target=?", (scope, before))
 
 
 def get_setting(db, key, default):

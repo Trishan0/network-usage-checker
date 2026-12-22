@@ -130,9 +130,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_api(self, db, path, data):
         if path == "/api/connection":
-            db.execute("UPDATE connections SET alias=?, tag=? WHERE id=?",
-                       (str(data["alias"]).strip()[:64],
-                        str(data["tag"]).strip()[:32], str(data["id"])))
+            database.edit_connection(
+                db, str(data["id"]), str(data["alias"]).strip()[:64],
+                str(data["tag"]).strip()[:32])
         elif path == "/api/limit":
             period, scope = data["period"], data["scope"]
             target = "" if scope == "all" else str(data["target"]).strip()
