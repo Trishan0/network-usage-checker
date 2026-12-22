@@ -38,9 +38,7 @@ def notify(title, body, critical):
 
 def check_packages(db, now, send=notify):
     """Warn at 80% and 100% of a package, and a day before unused data expires."""
-    for item in packages.all_statuses(db, now):
-        if item["state"] != "active":
-            continue
+    for item in packages.all_statuses(db, now, active_only=True):
         reached = [t for t in THRESHOLDS if item["used"] * 100 >= item["bytes"] * t]
         # Threshold 0 marks the expiry warning.
         if item["ends"] - now <= packages.DAY and item["left"] > 0:

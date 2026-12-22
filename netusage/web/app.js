@@ -541,7 +541,8 @@ function packageForm(mode, p) {
   const form = $("package"), f = form.elements;
   form.reset();
   f.id.value = mode === "edit" ? p.id : "";
-  let start = new Date(), end = new Date(Date.now() + 30 * 86400000);
+  // A new package has no default dates: a running one must not look as if it began today.
+  let start = null, end = null;
   if (p) {
     if (mode === "edit") [start, end] = [new Date(p.starts * 1000), new Date(p.ends * 1000)];
     else {
@@ -558,8 +559,8 @@ function packageForm(mode, p) {
       f.night_to.value = p.night_to;
     }
   }
-  f.starts.value = local(start);
-  f.ends.value = local(end);
+  f.starts.value = start ? local(start) : "";
+  f.ends.value = end ? local(end) : "";
   f.left_gb.placeholder = mode === "edit" ? "leave empty to keep" : "from your provider";
   $("package-title").textContent = mode === "edit" ? "Edit or correct the balance" : mode === "renew" ? "Renew package" : "Add a package";
   $("package-save").textContent = mode === "edit" ? "Save package" : "Add package";
@@ -572,7 +573,6 @@ function showPackages() {
   const names = [...new Set(config.connections.filter((c) => c.id !== "earlier").map((c) => c.alias || c.name))];
   select.replaceChildren(...names.map((n) => el("option", { value: n }, n)));
   if (names.includes(chosen)) select.value = chosen;
-  if (!$("package").elements.starts.value) packageForm("add");
   const action = (label, run) => {
     const button = el("button", { type: "button" }, label);
     button.onclick = run;
@@ -645,6 +645,10 @@ $("network").onchange = render;
 $("custom").onsubmit = (e) => e.preventDefault();
 $("limit").elements.scope.onchange = targets;
 $("has-night").onchange = night;
+$("package").elements.starts.onchange = () => {
+  const { starts, ends } = $("package").elements;
+  if (starts.value && !ends.value) ends.value = local(new Date(new Date(starts.value).getTime() + 30 * 86400000));
+};
 $("package-cancel").onclick = () => packageForm("add");
 $("package").onsubmit = (e) => { e.preventDefault(); save("/api/package", Object.fromEntries(new FormData(e.target))); };
 $("limit").onsubmit = (e) => { e.preventDefault(); save("/api/limit", Object.fromEntries(new FormData(e.target))); };

@@ -64,9 +64,11 @@ def status(db, package, now):
             "short": runs_out is not None and runs_out < package["ends"]}
 
 
-def all_statuses(db, now):
-    return [status(db, p, now) for p in
-            db.execute("SELECT * FROM packages ORDER BY ends").fetchall()]
+def all_statuses(db, now, active_only=False):
+    where = "WHERE starts <= ? AND ends > ?" if active_only else ""
+    return [status(db, p, now) for p in db.execute(
+        f"SELECT * FROM packages {where} ORDER BY ends",
+        (now, now) if active_only else ()).fetchall()]
 
 
 def _bytes(data, key):
