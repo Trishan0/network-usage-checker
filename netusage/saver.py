@@ -42,6 +42,7 @@ class Saver:
     def change(self, conn_id, value, now):
         if self.retry.get(conn_id, 0) > now:
             return False
+        self.db.commit()  # do not hold the database locked while nmcli runs
         error = self.manager.set_metered(conn_id, value)
         if error:
             if conn_id not in self.errors:
@@ -63,8 +64,11 @@ class Saver:
 
     def tick(self, now, active):
         """Bring the metered marks in line. active: ids of connected profiles."""
-        # A temporary mark does not survive a reboot.
-        self.db.execute("DELETE FROM metered WHERE boot_id != ?", (self.boot,))
+        # A temporary mark normally vanishes on reboot, but it reaches disk if
+        # the user saved that profile meanwhile, so check before forgetting it.
+        for row in self.db.execute("SELECT * FROM metered WHERE boot_id != ?",
+                                   (self.boot,)).fetchall():
+            self.restore(row, now)
         on = database.get_setting(self.db, "data_saver", "") == "1"
         wanted = needy(self.db, now) if on else set()
         names = self.names()
@@ -85,17 +89,25 @@ class Saver:
                     notes.append(f"{name} is set to not metered, so it was left alone.")
                 elif current == "yes" or device:
                     notes.append(f"Ubuntu already treats {name} as metered.")
-                elif self.change(conn_id, "yes", now):
+                else:
+                    # Recorded first, so a crash cannot leave a mark nobody undoes.
                     self.db.execute("INSERT INTO metered VALUES(?,?,?)",
                                     (conn_id, current, self.boot))
-                    marked.add(conn_id)
-                    self.notify("Data saver is on for " + name,
-                                "Automatic updates will wait until the package is renewed.",
-                                False)
+                    if self.change(conn_id, "yes", now):
+                        marked.add(conn_id)
+                        self.notify("Data saver is on for " + name,
+                                    "Automatic updates will wait until the package is renewed.",
+                                    False)
+                    else:
+                        self.forget(conn_id)
             primary = self.manager.primary()
             if conn_id in marked and primary and primary != conn_id:
                 notes.append(f"Apps are using another connection than {name}, "
                              "so they may not see that it is metered.")
+        for conn_id in list(self.errors):
+            if conn_id not in marked and names.get(conn_id) not in wanted:
+                del self.errors[conn_id]
+                self.retry.pop(conn_id, None)
         notes += [f"Could not change {names.get(i, i)}: {e}" for i, e in self.errors.items()]
         self.report = {"marked": sorted({names.get(i, i) for i in marked}), "notes": notes}
         self.db.commit()
