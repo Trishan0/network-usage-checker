@@ -105,6 +105,10 @@ async function load() {
     lastSeries = data.series;
     chart(data.series);
     $("total").textContent = "Total " + size(data.total.rx + data.total.tx);
+    const rest = data.unplotted.rx + data.unplotted.tx;
+    $("unplotted").textContent = rest
+      ? `${size(rest)} of the total is older imported data, known only per day or month, so it is not in this chart. Group by month to see it.`
+      : "";
     $("export").href = "/api/export.csv?" + params();
     table($("history"), HEAD("Period"), usageRows(data.series.filter((p) => p.rx + p.tx).reverse()),
       "No usage recorded in this range.");

@@ -61,6 +61,10 @@ class Collector:
                 "INSERT OR REPLACE INTO iface_state VALUES(?,?,?,?,?,?)",
                 (iface, self.boot, *current, conn_id))
         database.set_setting(self.db, "initialised", "1")
+        if not database.get_setting(self.db, "tracking_since", ""):
+            # An existing database may predate this setting.
+            oldest = self.db.execute("SELECT MIN(bucket) FROM usage").fetchone()[0]
+            database.set_setting(self.db, "tracking_since", int(oldest or now))
         self.db.commit()
         self.active_names = names
         return total_rx, total_tx

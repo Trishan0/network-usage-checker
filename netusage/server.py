@@ -28,6 +28,10 @@ def to_csv(report):
     writer.writerow(["period", "download_bytes", "upload_bytes"])
     for p in report["series"]:
         writer.writerow([p["label"], p["rx"], p["tx"]])
+    rest = report["unplotted"]
+    if rest["rx"] or rest["tx"]:
+        writer.writerow(["only known as daily or monthly totals",
+                         rest["rx"], rest["tx"]])
     writer.writerow([])
     writer.writerow(["network", "download_bytes", "upload_bytes"])
     for n in report["networks"]:

@@ -6,6 +6,8 @@ from pathlib import Path
 from . import db as database
 
 GROUPS = ("hour", "day", "week", "month", "year")
+# Coarsest imported data each grouping can place: 0 fine, 1 daily, 2 monthly.
+PLOTS = {"hour": 0, "day": 1, "week": 1, "month": 2, "year": 2}
 MAX_POINTS = 2000
 APPS_DB = Path("/var/lib/netusage/apps.db")
 
@@ -61,7 +63,7 @@ def by_network(db, start, end):
     """Totals per network in [start, end). Profiles sharing a name are merged."""
     rows = db.execute(
         "SELECT c.id, c.name, c.alias, c.tag, c.type, SUM(u.rx) rx, SUM(u.tx) tx "
-        "FROM usage u JOIN connections c ON c.id = u.conn_id "
+        "FROM all_usage u JOIN connections c ON c.id = u.conn_id "
         "WHERE u.bucket >= ? AND u.bucket < ? GROUP BY c.id", (start, end))
     merged = {}
     for r in rows:
@@ -103,11 +105,16 @@ def report(db, first, last, group, network=None, apps_path=APPS_DB):
         raise ValueError("'from' is after 'to'")
     series = {name: [0, 0] for name in labels_between(first, last, group)}
     start, end = stamp(first), stamp(last + timedelta(days=1))
+    unplotted = {"rx": 0, "tx": 0}
     for r in db.execute(
-            "SELECT u.bucket, u.rx, u.tx, c.id, c.name, c.alias FROM usage u "
+            "SELECT u.bucket, u.res, u.rx, u.tx, c.id, c.name, c.alias FROM all_usage u "
             "JOIN connections c ON c.id = u.conn_id "
             "WHERE u.bucket >= ? AND u.bucket < ?", (start, end)):
         if network and display_name(r) != network:
+            continue
+        if r["res"] > PLOTS[group]:
+            unplotted["rx"] += r["rx"]
+            unplotted["tx"] += r["tx"]
             continue
         key = label(datetime.fromtimestamp(r["bucket"]), group)
         if key in series:
@@ -120,6 +127,7 @@ def report(db, first, last, group, network=None, apps_path=APPS_DB):
         "from": first.isoformat(), "to": last.isoformat(), "group": group,
         "series": [{"label": k, "rx": v[0], "tx": v[1]} for k, v in series.items()],
         "networks": networks, "total": totals(chosen), "apps": apps,
+        "unplotted": unplotted,
     }
 
 
@@ -135,7 +143,7 @@ def summary(db, today):
     first, last = date.fromisoformat(month["from"]), date.fromisoformat(month["to"])
     elapsed = (datetime.now().timestamp() - stamp(first)) / (
         stamp(last + timedelta(days=1)) - stamp(first))
-    tracked = db.execute("SELECT MIN(bucket) m FROM usage").fetchone()["m"]
+    tracked = db.execute("SELECT MIN(bucket) m FROM all_usage").fetchone()["m"]
     # A forecast from a partly tracked month would be badly low, so skip it.
     full = tracked is not None and tracked <= stamp(first + timedelta(days=1))
     month["forecast"] = (int((month["rx"] + month["tx"]) / elapsed)

@@ -13,6 +13,13 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS usage(
   bucket INTEGER, conn_id TEXT, rx INTEGER, tx INTEGER,
   PRIMARY KEY(bucket, conn_id));
+-- Imported from before installation. res: 0 = fine, 1 = day only, 2 = month only.
+CREATE TABLE IF NOT EXISTS history(
+  bucket INTEGER, conn_id TEXT, res INTEGER, rx INTEGER, tx INTEGER,
+  PRIMARY KEY(bucket, conn_id, res));
+CREATE VIEW IF NOT EXISTS all_usage AS
+  SELECT bucket, conn_id, 0 AS res, rx, tx FROM usage
+  UNION ALL SELECT bucket, conn_id, res, rx, tx FROM history;
 CREATE TABLE IF NOT EXISTS connections(
   id TEXT PRIMARY KEY, name TEXT, type TEXT,
   alias TEXT NOT NULL DEFAULT '', tag TEXT NOT NULL DEFAULT '');
