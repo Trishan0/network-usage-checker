@@ -2,17 +2,19 @@
 import csv
 import io
 import json
+import tempfile
 import time
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import alerts, apps, db as database
+from . import alerts, apps, backup, db as database
 from . import packages, quality, queries, speedtest, spikes, weekly
 
 WEB = Path(__file__).parent / "web"
 PORT = 8765
+MAX_BACKUP = 500 * 1024 ** 2
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/theme.js": ("theme.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
@@ -85,11 +87,38 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(path.read_bytes(), kind, extra=ICON_CACHE)
         db = database.connect(self.server.db_path)
         try:
+            if url.path == "/api/backup":
+                return self.send_backup(db)
             self.get_api(db, url.path, query)
         except (ValueError, KeyError) as error:
             self.reply({"error": str(error)}, status=400)
         finally:
             db.close()
+
+    def send_backup(self, db):
+        with tempfile.TemporaryDirectory(dir=backup.folder(db)) as tmp:
+            path = Path(tmp) / "backup.db"
+            backup.copy_to(db, path)
+            body = path.read_bytes()
+        name = f"network-usage-{date.today()}.db"
+        self.reply(body, "application/octet-stream", extra=[
+            ("Content-Disposition", f'attachment; filename="{name}"')])
+
+    def receive_backup(self, db):
+        length = int(self.headers.get("Content-Length", 0))
+        if not 0 < length <= MAX_BACKUP:
+            raise ValueError("the backup file is empty or too large")
+        with tempfile.TemporaryDirectory(dir=backup.folder(db)) as tmp:
+            path = Path(tmp) / "upload.db"
+            with path.open("wb") as out:
+                while length:
+                    chunk = self.rfile.read(min(length, 1 << 20))
+                    if not chunk:
+                        raise ValueError("the upload stopped early")
+                    out.write(chunk)
+                    length -= len(chunk)
+            backup.restore(db, path)
+        self.server.restored()
 
     def get_api(self, db, path, query):
         today = date.today()
@@ -152,14 +181,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         port = self.server.server_address[1]
         origin = self.headers.get("Origin")
-        # A JSON content type cannot be sent cross-site without a preflight.
+        kind = ("application/octet-stream" if self.path == "/api/restore"
+                else "application/json")
+        # Neither content type can be sent cross-site without a preflight.
         if (not self.local_request()
-                or self.headers.get("Content-Type") != "application/json"
+                or self.headers.get("Content-Type") != kind
                 or origin not in (None, f"http://127.0.0.1:{port}",
                                   f"http://localhost:{port}")):
             return self.reply({"error": "forbidden"}, status=403)
         db = database.connect(self.server.db_path)
         try:
+            if self.path == "/api/restore":
+                self.receive_backup(db)
+                return self.reply({"ok": True})
             length = int(self.headers.get("Content-Length", 0))
             if not 0 < length < 10_000:
                 raise ValueError("bad request size")
@@ -216,9 +250,10 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("unknown action")
 
 
-def make_server(live, port=PORT, db_path=None, speed=None):
+def make_server(live, port=PORT, db_path=None, speed=None, restored=lambda: None):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.live = live
+    server.restored = restored
     server.speed = speed or speedtest.Speedtest()
     server.db_path = db_path
     server.started = time.time()

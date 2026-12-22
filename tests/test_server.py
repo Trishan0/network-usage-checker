@@ -51,6 +51,25 @@ class ServerTest(unittest.TestCase):
                                      Origin="http://evil.example"), 403)
         self.assertEqual(self.status("/api/limit", limit, **json_type), 200)
 
+    def test_backup_download_and_restore(self):
+        with urllib.request.urlopen(self.base + "/api/backup") as response:
+            self.assertIn("attachment", response.headers["Content-Disposition"])
+            saved = response.read()
+
+        def upload(body, **headers):
+            request = urllib.request.Request(self.base + "/api/restore", body, headers)
+            try:
+                with urllib.request.urlopen(request) as response:
+                    return response.status
+            except urllib.error.HTTPError as error:
+                return error.code
+
+        kind = {"Content-Type": "application/octet-stream"}
+        self.assertEqual(upload(saved, **kind), 200)
+        self.assertEqual(upload(b"not a database", **kind), 400)
+        self.assertEqual(upload(saved, **kind, Origin="http://evil.example"), 403)
+        self.assertEqual(upload(saved, **{"Content-Type": "text/plain"}), 403)
+
     def test_package_requests(self):
         json_type = {"Content-Type": "application/json"}
         self.assertEqual(self.status("/api/package", {"network": "none"}, **json_type), 400)

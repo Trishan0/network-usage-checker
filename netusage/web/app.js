@@ -765,6 +765,24 @@ $("package").elements.starts.onchange = () => {
   if (starts.value && !ends.value) ends.value = local(new Date(new Date(starts.value).getTime() + 30 * 86400000));
 };
 $("package-cancel").onclick = () => packageForm("add");
+$("restore").onsubmit = async (e) => {
+  e.preventDefault();
+  const form = e.target, note = $("restore-state");
+  form.querySelector("button").disabled = true;
+  note.textContent = "Restoring…";
+  try {
+    const response = await fetch("/api/restore", { method: "POST",
+      headers: { "Content-Type": "application/octet-stream" }, body: form.elements.file.files[0] });
+    if (!response.ok) throw new Error((await response.json()).error);
+    form.reset();
+    note.textContent = "Restored.";
+    await showSettings();
+    await refreshLive();
+  } catch (error) {
+    note.textContent = "Not restored: " + error.message;
+  }
+  form.querySelector("button").disabled = false;
+};
 $("package").onsubmit = (e) => { e.preventDefault(); save("/api/package", Object.fromEntries(new FormData(e.target))); };
 $("limit").onsubmit = (e) => { e.preventDefault(); save("/api/limit", Object.fromEntries(new FormData(e.target))); };
 $("billing").onsubmit = (e) => { e.preventDefault(); save("/api/billing", { day: $("billing-day").value }); };

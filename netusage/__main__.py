@@ -25,7 +25,8 @@ def run(port):
     speed = Speedtest()
     web = server.make_server(
         lambda: {**state, "apps": apps.live(), "saver": saver.report,
-                 "quality": quality.status}, port, speed=speed)
+                 "quality": quality.status}, port, speed=speed,
+        restored=lambda: setattr(quality, "stale", True))
     threading.Thread(target=web.serve_forever, daemon=True).start()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
