@@ -8,15 +8,19 @@ from datetime import date
 
 from . import alerts, apps, db as database, history, net, queries, server
 from .collector import Collector
+from .saver import Saver
 
 INTERVAL = 2
 
 
 def run(port):
     db = database.connect()
-    collector = Collector(db, net.NetworkManager())
+    manager = net.NetworkManager()
+    collector = Collector(db, manager)
+    saver = Saver(db, manager, collector.boot, alerts.notify)
     state = {"rx_rate": 0, "tx_rate": 0, "networks": []}
-    web = server.make_server(lambda: {**state, "apps": apps.live()}, port)
+    web = server.make_server(
+        lambda: {**state, "apps": apps.live(), "saver": saver.report}, port)
     threading.Thread(target=web.serve_forever, daemon=True).start()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -39,8 +43,13 @@ def run(port):
             alerts.check_packages(db, int(time.time()))
         except Exception:
             logging.exception("collection failed; retrying")
+        try:
+            saver.tick(int(time.time()), collector.active_names)
+        except Exception:
+            logging.exception("data saver failed; retrying")
         stop.wait(INTERVAL)
     collector.tick(time.time())
+    saver.release(int(time.time()))
     web.shutdown()
 
 

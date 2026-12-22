@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS packages(
   night_from INTEGER, night_to INTEGER, night_bytes INTEGER, night_adjust INTEGER);
 CREATE TABLE IF NOT EXISTS package_alerts(
   package_id INTEGER, threshold INTEGER, PRIMARY KEY(package_id, threshold));
+-- Networks the data saver marked as metered, to put back later.
+CREATE TABLE IF NOT EXISTS metered(conn_id TEXT PRIMARY KEY, original TEXT, boot_id TEXT);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 """
 

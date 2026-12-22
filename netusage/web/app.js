@@ -569,6 +569,10 @@ function packageForm(mode, p) {
 }
 
 function showPackages() {
+  const saver = config.saver;
+  $("saver").checked = saver.on;
+  $("saver-state").textContent = [saver.marked?.length ? `Metered now: ${saver.marked.join(", ")}.` : "",
+    ...(saver.notes || [])].filter(Boolean).join(" ");
   const select = $("package").elements.network, chosen = select.value;
   const names = [...new Set(config.connections.filter((c) => c.id !== "earlier").map((c) => c.alias || c.name))];
   select.replaceChildren(...names.map((n) => el("option", { value: n }, n)));
@@ -645,6 +649,7 @@ $("network").onchange = render;
 $("custom").onsubmit = (e) => e.preventDefault();
 $("limit").elements.scope.onchange = targets;
 $("has-night").onchange = night;
+$("saver").onchange = (e) => save("/api/saver", { on: e.target.checked });
 $("package").elements.starts.onchange = () => {
   const { starts, ends } = $("package").elements;
   if (starts.value && !ends.value) ends.value = local(new Date(new Date(starts.value).getTime() + 30 * 86400000));

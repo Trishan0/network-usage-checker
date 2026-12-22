@@ -15,7 +15,7 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.5.0_all.deb
+    sudo apt install ./dist/netusage_0.6.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
 Use one method, not both. After either, log out and in, then
@@ -33,6 +33,18 @@ expires, and night data if your plan has it. You get a notification at 80%, at
 Only this computer's usage is counted. If phones or other devices share the
 package, enter the "data left" figure from your provider's app to correct the
 balance. A network holds one package at a time; for a top-up, edit its size.
+
+## Data saver
+
+Off by default. When switched on (Packages page), the connected network is marked
+as metered once its package is 80% used, so Ubuntu's automatic updates, security
+updates included, wait. It is lifted when you renew or correct the package, switch
+the saver off or stop the tracker. Browsing, streaming and your own downloads are
+not blocked.
+
+The mark is temporary (`nmcli --temporary`): your saved Wi-Fi settings are not
+changed and a reboot clears it. A choice you made yourself is left alone. Snap
+apps may still update; `sudo snap set system refresh.metered=hold` stops that.
 
 ## Import earlier usage
 
