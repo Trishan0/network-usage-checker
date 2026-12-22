@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import date
 
-from . import alerts, apps, db as database, history, net, queries, server, spikes
+from . import alerts, apps, db as database, history, net, queries, server, spikes, weekly
 from .collector import Collector
 from .quality import Quality, asleep
 from .saver import Saver
@@ -66,6 +66,10 @@ def run(port):
                 spikes.check(db, time.time(), alerts.notify)
             except Exception:
                 logging.exception("spike check failed; retrying")
+            try:
+                weekly.check(db, time.time(), alerts.notify)
+            except Exception:
+                logging.exception("weekly summary failed; retrying")
         stop.wait(INTERVAL)
     collector.tick(time.time())
     saver.release(int(time.time()))
