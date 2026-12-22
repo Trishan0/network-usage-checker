@@ -44,7 +44,8 @@ not blocked.
 
 The mark is temporary (`nmcli --temporary`): your saved Wi-Fi settings are not
 changed and a reboot clears it. A choice you made yourself is left alone. Snap
-apps may still update; `sudo snap set system refresh.metered=hold` stops that.
+apps may still update; `sudo snap set system refresh.metered=hold` delays that,
+for up to 60 days.
 
 ## Import earlier usage
 

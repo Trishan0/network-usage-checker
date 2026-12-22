@@ -99,6 +99,23 @@ class SaverTest(unittest.TestCase):
         self.tick()
         self.assertEqual((self.nm.calls, self.marked()), (["yes", "yes"], 1))
 
+    def test_mark_that_survived_a_reboot_is_undone(self):
+        self.package(9)
+        self.tick()
+        self.saver.boot = "boot2"
+        database.set_setting(self.db, "data_saver", "")
+        self.tick()
+        self.assertEqual((self.nm.value, self.marked()), ("unknown", 0))
+
+    def test_old_errors_disappear_when_switched_off(self):
+        self.package(9)
+        self.nm.error = "not authorised"
+        with self.assertLogs(level="WARNING"):
+            self.tick()
+        database.set_setting(self.db, "data_saver", "")
+        self.tick()
+        self.assertEqual((self.saver.report["notes"], self.marked()), ([], 0))
+
     def test_night_data_lifts_the_mark(self):
         self.package(9, night_gb="5", night_from="0", night_to="8")
         self.tick()

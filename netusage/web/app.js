@@ -568,11 +568,15 @@ function packageForm(mode, p) {
   night();
 }
 
+function saverState(saver) {
+  $("saver-state").textContent = [saver.marked?.length ? `Metered now: ${saver.marked.join(", ")}.` : "",
+    ...(saver.notes || [])].filter(Boolean).join(" ");
+}
+
 function showPackages() {
   const saver = config.saver;
   $("saver").checked = saver.on;
-  $("saver-state").textContent = [saver.marked?.length ? `Metered now: ${saver.marked.join(", ")}.` : "",
-    ...(saver.notes || [])].filter(Boolean).join(" ");
+  saverState(saver);
   const select = $("package").elements.network, chosen = select.value;
   const names = [...new Set(config.connections.filter((c) => c.id !== "earlier").map((c) => c.alias || c.name))];
   select.replaceChildren(...names.map((n) => el("option", { value: n }, n)));
@@ -660,6 +664,12 @@ $("limit").onsubmit = (e) => { e.preventDefault(); save("/api/limit", Object.fro
 $("billing").onsubmit = (e) => { e.preventDefault(); save("/api/billing", { day: $("billing-day").value }); };
 window.onhashchange = render;
 window.onresize = () => { for (const [box, args] of charts) if (box.clientWidth) chart(box, ...args); };
+
+// The saver acts a moment after a change; refresh its line without touching the forms.
+setInterval(async () => {
+  if (view() !== "limits" || document.hidden) return;
+  try { saverState((await api("/api/config")).saver); } catch (error) { /* shown on the next load */ }
+}, 3000);
 
 // The tiles update every 3 seconds; charts and lists once a minute, so hovering is not interrupted.
 setInterval(async () => {
