@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import alerts, apps, db as database
-from . import packages, quality, queries, speedtest, spikes
+from . import packages, quality, queries, speedtest, spikes, weekly
 
 WEB = Path(__file__).parent / "web"
 PORT = 8765
@@ -128,6 +128,8 @@ class Handler(BaseHTTPRequestHandler):
                 "now": self.server.live().get("quality")})
         elif path == "/api/speedtest":
             self.reply({**self.server.speed.status(), "results": speedtest.results(db)})
+        elif path == "/api/weekly":
+            self.reply(weekly.summary(db, today))
         elif path == "/api/app":
             self.reply(queries.app_detail(
                 db, date.fromisoformat(query["from"]),

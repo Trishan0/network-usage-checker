@@ -392,7 +392,21 @@ function topApps(apps) {
 
 /* ---------- views ---------- */
 
+async function showWeekly() {
+  const data = await api("/api/weekly");
+  $("weekly").hidden = !data;
+  if (!data) return;
+  $("weekly-range").textContent = `${nice(parse(data.from))} to ${nice(parse(data.to))}`;
+  figure($("weekly-total"), data.total);
+  $("weekly-note").textContent = [
+    data.change === null ? "" : `${Math.abs(data.change)}% ${data.change < 0 ? "less" : "more"} than the week before.`,
+    data.apps.length ? `Most used: ${data.apps.map((a) => `${a.name} ${size(a.bytes)}`).join(", ")}.` : "",
+    data.network ? `Mostly on ${data.network}.` : "",
+    data.partial ? "Records for that week are incomplete." : ""].filter(Boolean).join(" ");
+}
+
 async function showOverview(mine) {
+  showWeekly().catch(explain);
   const r = range(), now = new Date();
   const day = { from: now, to: now, group: "hour" };
   const back = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13);
