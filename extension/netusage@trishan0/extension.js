@@ -12,6 +12,9 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 const BASE = 'http://127.0.0.1:8765';
 const MB = 1024 ** 2, GB = 1024 ** 3;
+const WIDTH = 320;  // of the menu rows and the package bar
+
+const short = name => name.length > 30 ? `${name.slice(0, 29)}…` : name;
 
 function size(n) {
     if (n >= GB)
@@ -34,7 +37,7 @@ function bar(share, style) {
     const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
     const track = new St.BoxLayout({style_class: 'netusage-track'});
     const fill = new St.Widget({style_class: `netusage-fill ${style}`});
-    fill.style = `width: ${Math.round(260 * Math.min(1, Math.max(0, share)))}px;`;
+    fill.style = `width: ${Math.round(WIDTH * Math.min(1, Math.max(0, share)))}px;`;
     track.add_child(fill);
     item.add_child(track);
     return item;
@@ -90,7 +93,7 @@ class Indicator extends PanelMenu.Button {
                     if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
                         return;
                     this._label.text = '—';
-                    this._speed.text = '';
+                    this._speed.hide();
                     this._list.removeAll();
                     this._list.addMenuItem(row('Tracker is not running', ''));
                 }
@@ -100,6 +103,7 @@ class Indicator extends PanelMenu.Button {
     _show(data) {
         this._label.text = size(data.rx + data.tx);
         this._speed.text = `↓ ${size(data.live.rx_rate)}/s`;
+        this._speed.show();
         this._list.removeAll();
         const add = (...args) => this._list.addMenuItem(row(...args));
         add('Today', size(data.rx + data.tx), 'netusage-total');
@@ -116,7 +120,7 @@ class Indicator extends PanelMenu.Button {
         this._list.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('By network'));
         const active = new Set(data.live.networks);
         for (const n of data.networks)
-            add(`${active.has(n.name) ? '● ' : ''}${n.name}`, size(n.rx + n.tx));
+            add(`${active.has(n.name) ? '● ' : ''}${short(n.name)}`, size(n.rx + n.tx));
         if (!data.networks.length)
             add('No usage yet today', '');
     }
@@ -125,7 +129,7 @@ class Indicator extends PanelMenu.Button {
         const share = p.used / p.bytes;
         const state = p.left <= 0 ? 'netusage-over'
             : share >= 0.8 || p.short ? 'netusage-near' : '';
-        const name = [p.network, p.name].filter(Boolean).join(', ');
+        const name = [short(p.network), p.name].filter(Boolean).join(', ');
         this._list.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(name));
         this._list.addMenuItem(row(p.left < 0 ? 'Over the package' : 'Data left',
             `${size(Math.abs(p.left))} of ${size(p.bytes)}`, `netusage-total ${state}`));
