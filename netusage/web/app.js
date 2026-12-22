@@ -525,7 +525,24 @@ function qualityNow(data) {
     : now.last_ms ? `Last check answered in ${now.last_ms} ms.` : "Waiting for the next check.";
 }
 
+const mbps = (bytes) => (bytes * 8 / 1e6).toFixed(1) + " Mbps";
+
+async function showSpeed() {
+  const data = await api("/api/speedtest");
+  $("speed-run").disabled = data.running;
+  $("speed-cost").textContent = `Uses up to ${data.max_mb} MB of your data each time, and sends it to speed.cloudflare.com. ` +
+    "It runs only when you press the button, and measures through your VPN if one is on.";
+  $("speed-state").textContent = data.running ? (data.phase || "Starting") + "…" : data.error;
+  $("speed-table").replaceChildren(
+    el("tr", {}, ...["When", "Network", "Download", "Upload", "Delay", "Data used"].map((h) => el("th", {}, h))),
+    ...(data.results.length ? data.results.map((r) => el("tr", {}, ...[when(r.ts), r.network, mbps(r.down), mbps(r.up),
+      r.ms + " ms", size(r.used)].map((c) => el("td", {}, c))))
+      : [el("tr", {}, el("td", { colspan: 6 }, "No tests yet."))]));
+  if (data.running) setTimeout(() => { if (view() === "quality") showSpeed().catch(explain); }, 1000);
+}
+
 async function showQuality(mine) {
+  await showSpeed();
   const data = await api("/api/quality?" + query(range()));
   if (mine !== request) return;
   $("quality-on").checked = data.on;
@@ -719,6 +736,11 @@ $("spike").onsubmit = (e) => {
   e.preventDefault();
   const { on, gb } = e.target.elements;
   save("/api/spike", { on: on.checked, gb: gb.value });
+};
+$("speed-run").onclick = async () => {
+  $("speed-run").disabled = true;
+  try { await api("/api/speedtest", {}); await showSpeed(); }
+  catch (error) { $("speed-run").disabled = false; $("speed-state").textContent = error.message; }
 };
 $("quality-on").onchange = async (e) => {
   try { await api("/api/quality", { on: e.target.checked }); render(); } catch (error) { explain(error); }

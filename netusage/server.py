@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import alerts, apps, db as database
-from . import packages, quality, queries, spikes
+from . import packages, quality, queries, speedtest, spikes
 
 WEB = Path(__file__).parent / "web"
 PORT = 8765
@@ -126,6 +126,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({**quality.report(
                 db, date.fromisoformat(query["from"]), date.fromisoformat(query["to"])),
                 "now": self.server.live().get("quality")})
+        elif path == "/api/speedtest":
+            self.reply({**self.server.speed.status(), "results": speedtest.results(db)})
         elif path == "/api/app":
             self.reply(queries.app_detail(
                 db, date.fromisoformat(query["from"]),
@@ -197,6 +199,9 @@ class Handler(BaseHTTPRequestHandler):
             spikes.save(db, data["on"], data["gb"])
         elif path == "/api/quality":
             database.set_setting(db, "quality_on", "1" if data["on"] is True else "")
+        elif path == "/api/speedtest":
+            self.server.speed.start(self.server.db_path,
+                                    lambda: self.server.live().get("conn"))
         elif path == "/api/saver":
             database.set_setting(db, "data_saver", "1" if data["on"] is True else "")
         elif path == "/api/billing":
@@ -208,9 +213,10 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("unknown action")
 
 
-def make_server(live, port=PORT, db_path=None):
+def make_server(live, port=PORT, db_path=None, speed=None):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.live = live
+    server.speed = speed or speedtest.Speedtest()
     server.db_path = db_path
     server.started = time.time()
     return server

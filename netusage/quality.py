@@ -67,8 +67,11 @@ class Quality:
         self.due = 0
         self.status = {"last_ms": None, "failing": False}
 
-    def tick(self, now, slept, conn, radio_on):
-        """conn: id of the connection in use, or None. radio_on: Wi-Fi not switched off."""
+    def tick(self, now, slept, conn, radio_on, busy=False):
+        """conn: id of the connection in use, or None. radio_on: Wi-Fi not switched off.
+
+        busy: a speed test is filling the line, so checks wait.
+        """
         if self.slept is not None and slept - self.slept > 5:
             self.reset()
             self.quiet_until = now + GRACE
@@ -80,11 +83,13 @@ class Quality:
             self.reset()
             return
         self._follow(now, conn)
+        if busy:
+            self.pending = None
         if self.pending and "result" in self.pending:
             done, self.pending = self.pending, None
             if done["conn"] == self.conn:  # otherwise it crossed a network change
                 self._record(now, *done["result"])
-        if self.conn and not self.pending and now >= max(self.due, self.quiet_until):
+        if self.conn and not busy and not self.pending and now >= max(self.due, self.quiet_until):
             job = self.pending = {"conn": self.conn}
             self.due = now + (RETRY if self.fails else EVERY)
             self.spawn(lambda: job.update(result=self.probe()))
