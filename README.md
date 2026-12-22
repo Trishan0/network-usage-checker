@@ -94,7 +94,7 @@ Change the size or switch it off on the Packages page.
 
 ## Top bar
 
-<img src="docs/screenshots/widget.png" alt="Top-bar menu: today's usage, speed, data left in the package, apps using data now and usage per network" width="380">
+<img src="docs/screenshots/widget.png" alt="Top-bar menu: today's usage, speed, data left in the package, apps using data now and usage per network" width="370">
 
 The GNOME widget shows today's total and the download speed. Its menu adds the
 connected network's package (data left, and when it runs out or expires), the
