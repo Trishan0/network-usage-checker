@@ -56,6 +56,7 @@ class Quality:
         self.db, self.probe, self.spawn = db, probe, spawn
         self.slept = None
         self.quiet_until = 0  # no checks just after waking
+        self.stale = False    # set from another thread after a restore
         self.status = {"last_ms": None, "failing": False}
         self.reset()
 
@@ -72,6 +73,9 @@ class Quality:
 
         busy: a speed test is filling the line, so checks wait.
         """
+        if self.stale:  # the outage being extended may no longer be that row
+            self.stale = False
+            self.reset()
         if self.slept is not None and slept - self.slept > 5:
             self.reset()
             self.quiet_until = now + GRACE

@@ -17,7 +17,7 @@ GNOME top-bar widget.
 - Totals per network, with each Wi-Fi listed by name. Rename or tag networks.
 - Usage per app, with optional per-app tracking.
 - Data packages, limits and alerts for sudden heavy use.
-- Speed test, outage log, weekly summary and CSV export.
+- Speed test, outage log, weekly summary, CSV export, backup and restore.
 - A top-bar widget with today's total and live speed.
 - Light and dark themes. The dashboard follows the system unless you pick one
   in the sidebar; the choice is remembered in that browser.
@@ -137,6 +137,14 @@ before, the apps that used most and the main network. A notification with the
 same figures arrives once, on Monday morning or when the computer is next on.
 Weeks without complete records are labelled and not compared.
 
+## Backup and restore
+
+On the Packages page, download a backup: one file with your usage history,
+network names, packages, limits and settings. Restoring replaces those with the
+file's contents and first saves `before-restore.db` next to your database.
+Networks you joined since the backup keep their names. Per-app records are not
+in the backup. The file lists the networks you have used, so keep it private.
+
 ## Import earlier usage
 
 If `vnstat` was already installed, bring in what it recorded before the tracker:
@@ -192,7 +200,7 @@ WARP on.
 - 1 GB = 1024 MB.
 - Usage is read every 2 seconds. Bytes in that window during a network switch
   go to the previous network.
-- Data is stored in `~/.local/share/netusage/usage.db`; back up that file.
+- Data is stored in `~/.local/share/netusage/usage.db`.
 
 ## Development
 
