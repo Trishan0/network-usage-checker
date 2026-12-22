@@ -1,0 +1,7 @@
+{
+  "uuid": "netusage@trishan0",
+  "name": "Network Usage",
+  "description": "Today's data usage in the top bar, per network.",
+  "shell-version": ["46", "47", "48", "49", "50"],
+  "url": "https://github.com/Trishan0/network-usage-checker"
+}

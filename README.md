@@ -1,0 +1,71 @@
+# Network Usage
+
+Data usage tracker for Ubuntu and Debian: usage per network (each Wi-Fi by name),
+hourly to yearly and custom ranges, limits with notifications, a dashboard and a
+GNOME top-bar widget.
+
+Needs NetworkManager, Python 3.11+, and GNOME 46+ for the widget.
+
+## Install
+
+For your user only (no root):
+
+    ./scripts/install.sh
+
+Or as a package (needed for per-app tracking):
+
+    ./packaging/build-deb.sh
+    sudo apt install ./dist/netusage_0.1.0_all.deb
+    systemctl --user daemon-reload && systemctl --user start netusage
+
+Use one method, not both. After either, log out and in, then
+`gnome-extensions enable netusage@trishan0`.
+
+Dashboard: <http://127.0.0.1:8765>. Terminal summary: `netusage status`
+(package install only).
+
+## Import earlier usage
+
+If `vnstat` was already installed, bring in what it recorded before the tracker:
+
+    python3 -m netusage import --dry-run    # preview
+    python3 -m netusage import
+
+- It stops where live tracking began, and running it again only adds newer time.
+- Wi-Fi names come from the NetworkManager log, so they reach back only as far
+  as that log. A switch inside a 5-minute step makes the split an estimate.
+- Everything older is listed as "Earlier (network unknown)".
+- Old data exists only per day or month. A month total is dated at the start of
+  the month, so a custom range that begins later leaves it out.
+- There is no per-app history to import.
+- Only adapters present now are imported.
+
+## Per-app tracking (optional, experimental)
+
+It runs as root and uses eBPF. It has been run on Ubuntu 26.04 (kernel 7.0);
+its totals have not been checked against a known transfer.
+
+    sudo apt install python3-bpfcc linux-headers-$(uname -r)
+    sudo systemctl enable --now netusage-apps
+    journalctl -u netusage-apps -f     # check that it started
+
+- Only TCP and UDP are counted, without packet headers, so app totals are lower
+  than network totals.
+- App totals are not split by network.
+- Traffic between local containers is included.
+- App names and byte counts in `/var/lib/netusage/apps.db` are readable by
+  every user of the computer.
+
+## Notes
+
+- Only physical adapters are counted, so VPN and Docker traffic is not doubled.
+- History starts when the tracker is installed.
+- 1 GB = 1024 MB.
+- Usage is read every 2 seconds. Bytes in that window during a network switch
+  go to the previous network.
+- Data is stored in `~/.local/share/netusage/usage.db`; back up that file.
+
+## Development
+
+    python3 -m unittest
+    python3 -m netusage run

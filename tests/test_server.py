@@ -1,0 +1,50 @@
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from netusage import db as database, server
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "t.db"
+        database.connect(path).close()
+        self.web = server.make_server(lambda: {}, 0, path)
+        threading.Thread(target=self.web.serve_forever, daemon=True).start()
+        self.addCleanup(self.web.server_close)
+        self.addCleanup(self.web.shutdown)
+        self.base = f"http://127.0.0.1:{self.web.server_address[1]}"
+
+    def status(self, path, data=None, **headers):
+        request = urllib.request.Request(
+            self.base + path, data and json.dumps(data).encode(), headers)
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status
+        except urllib.error.HTTPError as error:
+            return error.code
+
+    def test_pages_and_ranges(self):
+        for path in ("/", "/app.js", "/style.css", "/api/summary", "/api/today",
+                     "/api/config", "/api/usage?from=2026-01-01&to=2026-01-31",
+                     "/api/export.csv?from=2026-01-01&to=2026-01-31"):
+            self.assertEqual(self.status(path), 200, path)
+        self.assertEqual(self.status("/api/usage?from=bad&to=bad"), 400)
+
+    def test_other_sites_are_refused(self):
+        limit = {"period": "day", "scope": "all", "gb": "1"}
+        json_type = {"Content-Type": "application/json"}
+        self.assertEqual(self.status("/api/summary", Host="evil.example"), 403)
+        self.assertEqual(self.status("/api/limit", limit), 403)
+        self.assertEqual(self.status("/api/limit", limit, **json_type,
+                                     Origin="http://evil.example"), 403)
+        self.assertEqual(self.status("/api/limit", limit, **json_type), 200)
+
+    def test_csv_formula_is_neutralised(self):
+        self.assertEqual(server.csv_safe("=cmd()"), "'=cmd()")

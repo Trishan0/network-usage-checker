@@ -1,0 +1,57 @@
+"""Usage limits and desktop notifications."""
+import subprocess
+from datetime import timedelta
+
+from . import db as database
+from . import queries
+
+THRESHOLDS = (100, 80)
+NAMES = {"day": "Daily", "week": "Weekly", "month": "Monthly"}
+
+
+def human(n):
+    for unit, size in (("GB", 1024 ** 3), ("MB", 1024 ** 2)):
+        if n >= size:
+            return f"{n / size:.2f} {unit}"
+    return f"{n / 1024 ** 2:.2f} MB"
+
+
+def used(db, limit, today):
+    billing = int(database.get_setting(db, "billing_day", 1))
+    first, last = queries.period_bounds(limit["period"], today, billing)
+    rows = queries.by_network(
+        db, queries.stamp(first), queries.stamp(last + timedelta(days=1)))
+    if limit["scope"] == "network":
+        rows = [r for r in rows if r["name"] == limit["target"]]
+    elif limit["scope"] == "tag":
+        rows = [r for r in rows if r["tag"] == limit["target"]]
+    total = queries.totals(rows)
+    return queries.stamp(first), total["rx"] + total["tx"]
+
+
+def notify(title, body, critical):
+    subprocess.run(
+        ["notify-send", "--app-name=Network Usage",
+         "--urgency=" + ("critical" if critical else "normal"), "--", title, body],
+        check=False, timeout=10)
+
+
+def check(db, today, send=notify):
+    """Notify once per limit, period and threshold."""
+    for limit in db.execute("SELECT * FROM limits").fetchall():
+        start, amount = used(db, limit, today)
+        reached = [t for t in THRESHOLDS if amount * 100 >= limit["bytes"] * t]
+        new = [t for t in reached if not db.execute(
+            "SELECT 1 FROM alerts_sent WHERE limit_id=? AND period_start=? "
+            "AND threshold=?", (limit["id"], start, t)).fetchone()]
+        if not new:
+            continue
+        where = limit["target"] or "all networks"
+        send(f"{NAMES[limit['period']]} data limit: {max(new)}% reached",
+             f"{human(amount)} of {human(limit['bytes'])} used on {where}.",
+             max(new) >= 100)
+        # Mark lower thresholds too, so 80% does not fire after 100%.
+        for t in reached:
+            db.execute("INSERT OR IGNORE INTO alerts_sent VALUES(?,?,?)",
+                       (limit["id"], start, t))
+    db.commit()

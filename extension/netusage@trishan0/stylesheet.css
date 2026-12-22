@@ -1,0 +1,3 @@
+.netusage-row { spacing: 24px; min-width: 260px; }
+.netusage-value { font-feature-settings: "tnum"; }
+.netusage-total { font-weight: bold; }
