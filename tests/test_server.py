@@ -47,5 +47,10 @@ class ServerTest(unittest.TestCase):
                                      Origin="http://evil.example"), 403)
         self.assertEqual(self.status("/api/limit", limit, **json_type), 200)
 
+    def test_package_requests(self):
+        json_type = {"Content-Type": "application/json"}
+        self.assertEqual(self.status("/api/package", {"network": "none"}, **json_type), 400)
+        self.assertEqual(self.status("/api/package/delete", {"id": 1}, **json_type), 200)
+
     def test_csv_formula_is_neutralised(self):
         self.assertEqual(server.csv_safe("=cmd()"), "'=cmd()")

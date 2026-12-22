@@ -32,6 +32,13 @@ CREATE TABLE IF NOT EXISTS limits(
 CREATE TABLE IF NOT EXISTS alerts_sent(
   limit_id INTEGER, period_start INTEGER, threshold INTEGER,
   PRIMARY KEY(limit_id, period_start, threshold));
+-- starts and ends are Unix times; adjust is the user's balance correction.
+CREATE TABLE IF NOT EXISTS packages(
+  id INTEGER PRIMARY KEY, network TEXT, name TEXT, bytes INTEGER,
+  starts INTEGER, ends INTEGER, adjust INTEGER,
+  night_from INTEGER, night_to INTEGER, night_bytes INTEGER, night_adjust INTEGER);
+CREATE TABLE IF NOT EXISTS package_alerts(
+  package_id INTEGER, threshold INTEGER, PRIMARY KEY(package_id, threshold));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -84,6 +91,8 @@ def edit_connection(db, conn_id, alias, tag):
         if not before or not after or before == after or db.execute(
                 f"SELECT 1 FROM connections WHERE {column}=?", (before,)).fetchone():
             continue
+        if scope == "network":
+            db.execute("UPDATE packages SET network=? WHERE network=?", (after, before))
         # A limit already set on the new value wins over the one being moved.
         db.execute("UPDATE OR IGNORE limits SET target=? WHERE scope=? AND target=?",
                    (after, scope, before))
