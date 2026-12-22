@@ -214,8 +214,43 @@ function limitRow(limit, button) {
     bar(share));
 }
 
-/* The yellow tile shows the limit closest to being reached. */
-function gauge(limits, week) {
+const when = (seconds) => new Date(seconds * 1000).toLocaleString(undefined,
+  { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const packageName = (p) => [p.network, p.name].filter(Boolean).join(", ");
+
+function forecast(p) {
+  if (p.state === "upcoming") return "Starts " + when(p.starts);
+  if (p.state === "ended") return `Ended ${when(p.ends)} with ${size(Math.max(0, p.left))} unused`;
+  if (p.left <= 0) return "Used up. Expires " + when(p.ends);
+  if (p.short) return `At this rate it runs out ${when(p.runs_out)}, before it expires ${when(p.ends)}`;
+  return `Expires ${when(p.ends)}` + (p.runs_out ? ", and should last until then" : "");
+}
+
+function packageRow(p, ...buttons) {
+  const share = p.used / p.bytes;
+  const status = p.state !== "active" ? "" : share >= 1 ? "over" : share >= 0.8 || p.short ? "near" : "";
+  const night = p.night_bytes ? ` Night: ${size(p.night_left)} of ${size(p.night_bytes)} left, ${p.night_from}:00 to ${p.night_to}:00.` : "";
+  return el("li", { class: "row plain boxed " + status },
+    title(packageName(p), forecast(p) + "." + night),
+    el("span", { class: "value" }, el("span", { class: "state" },
+      p.left < 0 ? `${size(-p.left)} over` : `${size(p.left)} left`),
+      el("span", { class: "sub" }, `of ${size(p.bytes)}`)),
+    bar(share),
+    buttons.length ? el("span", { class: "actions" }, ...buttons) : null);
+}
+
+/* The yellow tile: the connected network's package, else the closest limit. */
+function gauge(limits, week, packages, networks) {
+  const current = packages.find((p) => p.state === "active" && networks.includes(p.network));
+  if (current) {
+    const share = current.used / current.bytes;
+    $("gauge-title").textContent = packageName(current);
+    $("gauge").replaceChildren(ring([[share, ""]], Math.round(share * 100) + "%", "used", "Share of the package used"));
+    $("gauge-note").replaceChildren(el("strong", {}, size(Math.abs(current.left))),
+      current.left < 0 ? " over the package" : " left",
+      el("br"), current.short ? `runs out ${when(current.runs_out)}` : `expires ${when(current.ends)}`);
+    return;
+  }
   const limit = [...limits].sort((a, b) => used(b) - used(a))[0];
   if (!limit) {
     $("gauge-title").textContent = "This week";
@@ -311,8 +346,9 @@ async function refreshLive() {
     ? [el("span", { class: "live" }), live.networks.join(", ")] : ["Not connected"]));
   figure($("rx-rate"), live.rx_rate, "/s");
   $("tx-rate").textContent = size(live.tx_rate) + "/s";
-  gauge(settings.limits, summary.week);
-  fill($("overview-limits"), settings.limits.map((l) => limitRow(l)), "No limits yet.");
+  gauge(settings.limits, summary.week, settings.packages, live.networks);
+  fill($("overview-limits"), [...settings.packages.filter((p) => p.state === "active").map((p) => packageRow(p)),
+    ...settings.limits.map((l) => limitRow(l))], "No packages or limits yet.");
   return live;
 }
 
@@ -487,6 +523,72 @@ async function showSettings() {
     };
     return el("li", {}, form);
   }), "Networks appear here once you have used them.");
+  showPackages();
+}
+
+/* ---------- package form ---------- */
+
+const local = (date) => `${iso(date)}T${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+const gigabytes = (n) => +(n / GB).toFixed(2);
+
+function night() {
+  const on = $("has-night").checked;
+  $("night-fields").hidden = $("night-fields").disabled = !on;
+}
+
+/* mode: "add", "edit" or "renew"; p is the package to copy from. */
+function packageForm(mode, p) {
+  const form = $("package"), f = form.elements;
+  form.reset();
+  f.id.value = mode === "edit" ? p.id : "";
+  let start = new Date(), end = new Date(Date.now() + 30 * 86400000);
+  if (p) {
+    if (mode === "edit") [start, end] = [new Date(p.starts * 1000), new Date(p.ends * 1000)];
+    else {
+      start = new Date(Math.max(p.ends * 1000, Date.now()));
+      end = new Date(start.getTime() + (p.ends - p.starts) * 1000);
+    }
+    f.network.value = p.network;
+    f.name.value = p.name;
+    f.gb.value = gigabytes(p.bytes);
+    $("has-night").checked = p.night_bytes > 0;
+    if (p.night_bytes) {
+      f.night_gb.value = gigabytes(p.night_bytes);
+      f.night_from.value = p.night_from;
+      f.night_to.value = p.night_to;
+    }
+  }
+  f.starts.value = local(start);
+  f.ends.value = local(end);
+  f.left_gb.placeholder = mode === "edit" ? "leave empty to keep" : "from your provider";
+  $("package-title").textContent = mode === "edit" ? "Edit or correct the balance" : mode === "renew" ? "Renew package" : "Add a package";
+  $("package-save").textContent = mode === "edit" ? "Save package" : "Add package";
+  $("package-cancel").hidden = mode === "add";
+  night();
+}
+
+function showPackages() {
+  const select = $("package").elements.network, chosen = select.value;
+  const names = [...new Set(config.connections.filter((c) => c.id !== "earlier").map((c) => c.alias || c.name))];
+  select.replaceChildren(...names.map((n) => el("option", { value: n }, n)));
+  if (names.includes(chosen)) select.value = chosen;
+  if (!$("package").elements.starts.value) packageForm("add");
+  const action = (label, run) => {
+    const button = el("button", { type: "button" }, label);
+    button.onclick = run;
+    return button;
+  };
+  const row = (p) => packageRow(p,
+    action(p.state === "ended" ? "Renew" : "Edit", () => {
+      packageForm(p.state === "ended" ? "renew" : "edit", p);
+      $("package").scrollIntoView({ block: "nearest" });
+    }),
+    action("Remove", () => save("/api/package/delete", { id: p.id })));
+  const ended = config.packages.filter((p) => p.state === "ended").reverse();
+  fill($("package-list"), config.packages.filter((p) => p.state !== "ended").map(row),
+    "No packages yet. Add your mobile or broadband package to see what is left.");
+  $("old-packages").hidden = !ended.length;
+  $("ended-list").replaceChildren(...ended.map(row));
 }
 
 async function save(path, body) {
@@ -494,6 +596,7 @@ async function save(path, body) {
     await api(path, body);
     fail("");
     state.billingDay = (await api("/api/config")).billing_day;
+    if (path.startsWith("/api/package")) packageForm("add");
     await showSettings();
     await refreshLive();
   } catch (error) {
@@ -505,7 +608,7 @@ async function save(path, body) {
 /* ---------- navigation ---------- */
 
 const VIEWS = { overview: ["Overview", showOverview], history: ["History", showHistory],
-  apps: ["Apps", showApps], networks: ["Networks", showNetworks], limits: ["Limits", showSettings] };
+  apps: ["Apps", showApps], networks: ["Networks", showNetworks], limits: ["Packages and limits", showSettings] };
 const view = () => Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : "overview";
 let request = 0;
 
@@ -541,6 +644,9 @@ $("custom").onchange = () => { if ($("from").value && $("to").value) render(); }
 $("network").onchange = render;
 $("custom").onsubmit = (e) => e.preventDefault();
 $("limit").elements.scope.onchange = targets;
+$("has-night").onchange = night;
+$("package-cancel").onclick = () => packageForm("add");
+$("package").onsubmit = (e) => { e.preventDefault(); save("/api/package", Object.fromEntries(new FormData(e.target))); };
 $("limit").onsubmit = (e) => { e.preventDefault(); save("/api/limit", Object.fromEntries(new FormData(e.target))); };
 $("billing").onsubmit = (e) => { e.preventDefault(); save("/api/billing", { day: $("billing-day").value }); };
 window.onhashchange = render;

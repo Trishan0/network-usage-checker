@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import alerts, apps, db as database
-from . import queries
+from . import packages, queries
 
 WEB = Path(__file__).parent / "web"
 PORT = 8765
@@ -121,6 +121,7 @@ class Handler(BaseHTTPRequestHandler):
                 "billing_day": int(database.get_setting(db, "billing_day", 1)),
                 "connections": [dict(r) for r in db.execute(
                     "SELECT * FROM connections ORDER BY name")],
+                "packages": packages.all_statuses(db, int(time.time())),
                 "limits": [{**dict(r), "used": alerts.used(db, r, today)[1]}
                            for r in db.execute("SELECT * FROM limits").fetchall()]})
         else:
@@ -143,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
             self.post_api(db, self.path, json.loads(self.rfile.read(length)))
             db.commit()
             self.reply({"ok": True})
-        except (ValueError, KeyError, TypeError) as error:
+        except (ValueError, KeyError, TypeError, OverflowError) as error:
             self.reply({"error": str(error)}, status=400)
         finally:
             db.close()
@@ -171,6 +172,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/limit/delete":
             db.execute("DELETE FROM limits WHERE id=?", (int(data["id"]),))
             db.execute("DELETE FROM alerts_sent WHERE limit_id=?", (int(data["id"]),))
+        elif path == "/api/package":
+            packages.save(db, data, int(time.time()))
+        elif path == "/api/package/delete":
+            packages.delete(db, int(data["id"]))
         elif path == "/api/billing":
             day = int(data["day"])
             if not 1 <= day <= 28:

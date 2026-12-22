@@ -36,6 +36,7 @@ def run(port):
                              networks=names)
             last = now
             alerts.check(db, date.today())
+            alerts.check_packages(db, int(time.time()))
         except Exception:
             logging.exception("collection failed; retrying")
         stop.wait(INTERVAL)

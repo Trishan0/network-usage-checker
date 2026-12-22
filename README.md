@@ -15,7 +15,7 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.4.0_all.deb
+    sudo apt install ./dist/netusage_0.5.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
 Use one method, not both. After either, log out and in, then
@@ -23,6 +23,16 @@ Use one method, not both. After either, log out and in, then
 
 Dashboard: <http://127.0.0.1:8765>. Terminal summary: `netusage status`
 (package install only).
+
+## Data packages
+
+On the Packages page, add a package for a network: its size, when it starts and
+expires, and night data if your plan has it. You get a notification at 80%, at
+100% and a day before unused data expires.
+
+Only this computer's usage is counted. If phones or other devices share the
+package, enter the "data left" figure from your provider's app to correct the
+balance. A network holds one package at a time; for a top-up, edit its size.
 
 ## Import earlier usage
 
