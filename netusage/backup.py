@@ -7,13 +7,14 @@ large burst of new usage.
 """
 import os
 import sqlite3
+import time
 from pathlib import Path
 
 TABLES = ("usage", "history", "connections", "limits", "alerts_sent", "packages",
           "package_alerts", "latency", "outages", "speedtests", "settings")
 REQUIRED = {"usage", "connections", "settings"}
 KEEP_SETTINGS = ("initialised", "summary_week")  # about this computer, not its history
-SAFETY = "before-restore.db"
+SAFETY = "before-restore-{}.db"  # never overwritten by a later restore
 
 
 def folder(db):
@@ -71,7 +72,8 @@ def restore(db, path):
     """Replace the history with that of the backup at `path`."""
     data = _read(db, path)  # everything is checked before anything changes
     db.commit()
-    copy_to(db, folder(db) / SAFETY)
+    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 10**9:09d}"
+    copy_to(db, folder(db) / SAFETY.format(stamp))
     with db:
         db.execute("BEGIN IMMEDIATE")
         for table in TABLES:
