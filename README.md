@@ -42,7 +42,8 @@ If `vnstat` was already installed, bring in what it recorded before the tracker:
 
 ## Per-app tracking (optional, experimental)
 
-It runs as root and uses eBPF. It has not yet been run on a real system.
+It runs as root and uses eBPF. It has been run on Ubuntu 26.04 (kernel 7.0);
+its totals have not been checked against a known transfer.
 
     sudo apt install python3-bpfcc linux-headers-$(uname -r)
     sudo systemctl enable --now netusage-apps
