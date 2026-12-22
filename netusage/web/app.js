@@ -109,7 +109,12 @@ async function load() {
     table($("history"), HEAD("Period"), usageRows(data.series.filter((p) => p.rx + p.tx).reverse()),
       "No usage recorded in this range.");
     table($("networks"), HEAD("Network"), usageRows(data.networks), "Nothing recorded yet.");
-    table($("apps"), HEAD("App"), usageRows(data.apps || []), data.apps === null
+    const apps = [...(data.apps || [])];
+    if (apps.length && !$("network").value) {
+      const gap = (k) => Math.max(0, data.total[k] - apps.reduce((sum, a) => sum + a[k], 0));
+      apps.push({ name: "System / other", rx: gap("rx"), tx: gap("tx") });
+    }
+    table($("apps"), HEAD("App"), usageRows(apps), data.apps === null
       ? "Per-app tracking is not installed. See the README."
       : "Nothing recorded in this range.");
   } catch (error) {

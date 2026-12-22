@@ -28,7 +28,7 @@ Dashboard: <http://127.0.0.1:8765>. Terminal summary: `netusage status`
 
 It runs as root and uses eBPF. It has not yet been run on a real system.
 
-    sudo apt install python3-bpfcc
+    sudo apt install python3-bpfcc linux-headers-$(uname -r)
     sudo systemctl enable --now netusage-apps
     journalctl -u netusage-apps -f     # check that it started
 
