@@ -86,6 +86,11 @@ class Indicator extends PanelMenu.Button {
         add('Today', size(data.rx + data.tx), 'netusage-total');
         add('Download / Upload', `↓ ${size(data.rx)}  ↑ ${size(data.tx)}`);
         add('Speed', `↓ ${size(data.live.rx_rate)}/s  ↑ ${size(data.live.tx_rate)}/s`);
+        if (data.live.apps?.length) {
+            this._list.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Using data now'));
+            for (const a of data.live.apps.slice(0, 4))
+                add(a.name, `↓ ${size(a.rx_rate)}/s  ↑ ${size(a.tx_rate)}/s`);
+        }
         this._list.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('By network'));
         const active = new Set(data.live.networks);
         for (const n of data.networks)
