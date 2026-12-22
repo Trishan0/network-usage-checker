@@ -1,0 +1,11 @@
+[Unit]
+Description=Network usage tracker
+After=graphical-session-pre.target
+
+[Service]
+ExecStart=/usr/bin/netusage run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
