@@ -1,12 +1,14 @@
 import json
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
-from netusage import db as database, server
+from netusage import db as database, packages, server
 
 
 class ServerTest(unittest.TestCase):
@@ -54,6 +56,20 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.status("/api/saver", {"on": True}, **json_type), 200)
         self.assertEqual(self.status("/api/spike", {"on": True, "gb": "1"}, **json_type), 200)
         self.assertEqual(self.status("/api/spike", {"on": True, "gb": "nan"}, **json_type), 400)
+
+    def test_today_carries_the_connected_package(self):
+        db = database.connect(self.web.db_path)
+        database.save_connection(db, "a", "Home", "802-11-wireless")
+        day = 86400
+        stamp = lambda t: datetime.fromtimestamp(t).isoformat()
+        packages.save(db, {"network": "Home", "gb": "5", "starts": stamp(time.time() - day),
+                           "ends": stamp(time.time() + day)}, int(time.time()))
+        db.commit()
+        db.close()
+        for connected, found in (([], False), (["Home"], True)):
+            self.web.live = lambda: {"networks": connected}
+            with urllib.request.urlopen(self.base + "/api/today") as response:
+                self.assertEqual(json.load(response)["package"] is not None, found)
 
     def test_csv_formula_is_neutralised(self):
         self.assertEqual(server.csv_safe("=cmd()"), "'=cmd()")

@@ -99,8 +99,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/today":
             first = queries.stamp(today)
             rows = queries.by_network(db, first, first + 2 * 86400)
-            self.reply({**queries.totals(rows), "networks": rows,
-                        "live": self.server.live()})
+            live = self.server.live()
+            connected = live.get("networks", [])
+            package = next(
+                (p for p in packages.all_statuses(db, int(time.time()), active_only=True)
+                 if p["network"] in connected), None)
+            self.reply({**queries.totals(rows), "networks": rows, "live": live,
+                        "package": package})
         elif path in ("/api/usage", "/api/export.csv"):
             report = queries.report(
                 db, date.fromisoformat(query["from"]),
