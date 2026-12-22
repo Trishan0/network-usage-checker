@@ -15,7 +15,7 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.1.0_all.deb
+    sudo apt install ./dist/netusage_0.2.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
 Use one method, not both. After either, log out and in, then

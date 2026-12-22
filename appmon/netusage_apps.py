@@ -29,6 +29,7 @@ struct sock;
 struct val_t { u64 rx; u64 tx; char comm[16]; };
 BPF_HASH(traffic, u32, struct val_t, 10240);
 BPF_HASH(sending, u64, struct sock *);
+BPF_HASH(receiving, u64, struct sock *);
 
 static int is_local(struct sock *sk) {
     char *base = (char *)sk;
@@ -84,9 +85,25 @@ int send_return(struct pt_regs *ctx) {
     return 0;
 }
 
-int kprobe__tcp_cleanup_rbuf(struct pt_regs *ctx, struct sock *sk, int copied) {
-    if (copied > 0)
-        count(sk, copied, 0);
+/* TCP downloads: only what recvmsg hands to the program. tcp_cleanup_rbuf is
+   not usable, as it repeats a running total while a large read is waiting. */
+int recv_entry(struct pt_regs *ctx, struct sock *sk, void *msg, size_t len,
+               int flags) {
+    u64 id = bpf_get_current_pid_tgid();
+    if (!(flags & 2))  /* MSG_PEEK: the same bytes are read again later */
+        receiving.update(&id, &sk);
+    return 0;
+}
+
+int recv_return(struct pt_regs *ctx) {
+    u64 id = bpf_get_current_pid_tgid();
+    struct sock **sk = receiving.lookup(&id);
+    int got = PT_REGS_RC(ctx);
+    if (sk) {
+        if (got > 0)
+            count(*sk, got, 0);
+        receiving.delete(&id);
+    }
     return 0;
 }
 
@@ -205,6 +222,8 @@ def main():
     for function in ("tcp_sendmsg", "udp_sendmsg", "udpv6_sendmsg"):
         bpf.attach_kprobe(event=function, fn_name="send_entry")
         bpf.attach_kretprobe(event=function, fn_name="send_return")
+    bpf.attach_kprobe(event="tcp_recvmsg", fn_name="recv_entry")
+    bpf.attach_kretprobe(event="tcp_recvmsg", fn_name="recv_return")
     db = open_db()
     traffic = bpf["traffic"]
     stop = threading.Event()

@@ -33,7 +33,11 @@ CONTROL
 cat > "$root/DEBIAN/postinst" <<'POST'
 #!/bin/sh
 set -e
-[ "$1" = configure ] && systemctl --global enable netusage.service || true
+if [ "$1" = configure ]; then
+    systemctl --global enable netusage.service || true
+    systemctl daemon-reload || true
+    systemctl try-restart netusage-apps.service || true
+fi
 POST
 cat > "$root/DEBIAN/prerm" <<'PRERM'
 #!/bin/sh
