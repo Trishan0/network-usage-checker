@@ -147,7 +147,7 @@ its kind was off is not sent later.
 
 On the Packages page, download a backup: one file with your usage history,
 network names, packages, limits and settings. Restoring replaces those with the
-file's contents and first saves `before-restore.db` next to your database.
+file's contents and first saves a dated `before-restore-….db` next to your database.
 Networks you joined since the backup keep their names. Per-app records are not
 in the backup. The file lists the networks you have used, so keep it private.
 
@@ -186,8 +186,8 @@ WARP on.
     sudo systemctl enable --now netusage-apps
     journalctl -u netusage-apps -f     # check that it started
 
-- Only TCP and UDP are counted, without packet headers. TCP data moved by
-  zero-copy receive or kernel TLS is not counted.
+- Only TCP and UDP are counted, without packet headers. TCP data received by
+  `splice`, zero-copy or kernel TLS is not counted.
 - Before 0.14, UDP used without connecting first was recorded as internet
   traffic even when it stayed local.
 - Each app is also split by network, and by local network versus internet.

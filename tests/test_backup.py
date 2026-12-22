@@ -43,7 +43,11 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(database.get_setting(self.db, "summary_week", ""), "2027-01-04")
         self.assertEqual(len(self.rows("SELECT * FROM connections")), 2)
         self.assertEqual(self.rows("SELECT rx FROM iface_state"), [(9000,)])
-        safety = sqlite3.connect(self.tmp / backup.SAFETY)
+        kept = list(self.tmp.glob(backup.SAFETY.format("*")))
+        self.assertEqual(len(kept), 1)
+        backup.restore(self.db, self.file)  # a second restore keeps the first copy
+        self.assertEqual(len(list(self.tmp.glob(backup.SAFETY.format("*")))), 2)
+        safety = sqlite3.connect(kept[0])
         self.assertEqual(safety.execute("SELECT COUNT(*) FROM usage").fetchone()[0], 2)
         safety.close()
 
@@ -96,7 +100,7 @@ class BackupTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 backup.restore(self.db, path)
         self.assertEqual(self.rows("SELECT rx FROM usage"), [(100,)])
-        self.assertFalse((self.tmp / backup.SAFETY).exists())
+        self.assertEqual(list(self.tmp.glob(backup.SAFETY.format("*"))), [])
 
     def test_a_backup_from_an_older_version(self):
         old = self.tmp / "old.db"
