@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Usage</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Network Usage</h1>
+  <div id="live">Connecting…</div>
+</header>
+<main>
+  <section class="cards" id="cards"></section>
+
+  <section class="panel">
+    <form id="range" class="filters">
+      <div id="presets">
+        <button type="button" data-preset="today">Hourly</button>
+        <button type="button" data-preset="daily">Daily</button>
+        <button type="button" data-preset="weekly">Weekly</button>
+        <button type="button" data-preset="monthly">Monthly</button>
+        <button type="button" data-preset="yearly">Yearly</button>
+      </div>
+      <label>From <input type="date" id="from" required></label>
+      <label>To <input type="date" id="to" required></label>
+      <label>By <select id="group">
+        <option value="hour">hour</option><option value="day">day</option>
+        <option value="week">week</option><option value="month">month</option>
+        <option value="year">year</option></select></label>
+      <label>Network <select id="network"><option value="">All</option></select></label>
+      <button type="submit">Show</button>
+      <a id="export" href="#">Export CSV</a>
+    </form>
+    <p id="error" role="alert"></p>
+    <div class="legend"><span class="rx">Download</span><span class="tx">Upload</span>
+      <strong id="total"></strong></div>
+    <div id="chart"></div>
+    <details><summary>Table view (history)</summary><table id="history"></table></details>
+  </section>
+
+  <section class="two">
+    <div class="panel"><h2>By network</h2><table id="networks"></table></div>
+    <div class="panel"><h2>By app</h2><table id="apps"></table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Data limits</h2>
+    <p class="note">A notification appears at 80% and at 100%.</p>
+    <table id="limits"></table>
+    <form id="limit" class="filters">
+      <label>Per <select name="period"><option value="day">day</option>
+        <option value="week">week</option><option value="month">month</option></select></label>
+      <label>On <select name="scope"><option value="all">all networks</option>
+        <option value="network">one network</option><option value="tag">a tag</option></select></label>
+      <label>Name or tag <input name="target" list="targets"></label>
+      <datalist id="targets"></datalist>
+      <label>Limit (GB) <input name="gb" type="number" min="0.01" step="0.01" required></label>
+      <button type="submit">Save limit</button>
+    </form>
+    <form id="billing" class="filters">
+      <label>Monthly cycle starts on day <input id="billing-day" type="number" min="1" max="28" required></label>
+      <button type="submit">Save</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Networks: rename and tag</h2>
+    <p class="note">Give two entries the same name to combine them. Tags can be a provider, such as Dialog or Starlink.</p>
+    <table id="connections"></table>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
