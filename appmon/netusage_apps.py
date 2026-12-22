@@ -5,20 +5,53 @@ Kept separate from the main tracker so that only this small program needs root.
 Traffic is measured at the socket, so it is credited to the app that sent it,
 not to the VPN that carries it. Loopback traffic is ignored.
 """
+import json
 import logging
 import os
 import re
 import signal
 import sqlite3
 import struct
+import sys
 import threading
 import time
+from datetime import datetime
 
 DB_PATH = "/var/lib/netusage/apps.db"
+LIVE_PATH = "/run/netusage/live.json"
+KEEP_DETAIL_DAYS = 90
 BUCKET = 900
 INTERVAL = 5
 # Cloudflare WARP re-sends everything the apps already sent.
 CARRIERS = {"warp-svc"}
+
+# Decides what a remote address is. Plain C, so the tests can compile it too.
+# Words are in network byte order, as they sit in the socket.
+SCOPE_C = r"""
+static inline int scope_v4(unsigned int addr) {
+    unsigned int a = addr & 0xff, b = (addr >> 8) & 0xff;
+    if (a == 127)
+        return -1;  /* this computer talking to itself */
+    if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
+        (a == 169 && b == 254) || (a >= 224 && a <= 239) || addr == 0xffffffff)
+        return 1;   /* local network */
+    return 0;       /* internet */
+}
+
+static inline int scope_v6(unsigned int w0, unsigned int w1, unsigned int w2,
+                           unsigned int w3) {
+    unsigned int a = w0 & 0xff, b = (w0 >> 8) & 0xff;
+    if (w0 == 0 && w1 == 0) {
+        if (w2 == 0 && w3 == 0x01000000)
+            return -1;  /* ::1 */
+        if (w2 == 0xffff0000)
+            return scope_v4(w3);
+    }
+    if ((a & 0xfe) == 0xfc || (a == 0xfe && (b & 0xc0) == 0x80) || a == 0xff)
+        return 1;
+    return 0;
+}
+"""
 
 # No kernel headers beyond ptrace: bcc's copies lag behind new kernels. The few
 # socket fields needed are read at offsets taken from the running kernel's BTF.
@@ -26,39 +59,40 @@ BPF_TEXT = r"""
 #include <uapi/linux/ptrace.h>
 
 struct sock;
+struct key_t { u32 pid; u32 lan; };
 struct val_t { u64 rx; u64 tx; char comm[16]; };
-BPF_HASH(traffic, u32, struct val_t, 10240);
+BPF_HASH(traffic, struct key_t, struct val_t, 10240);
 BPF_HASH(sending, u64, struct sock *);
 BPF_HASH(receiving, u64, struct sock *);
-
-static int is_local(struct sock *sk) {
+""" + SCOPE_C + r"""
+static int scope_of(struct sock *sk) {
     char *base = (char *)sk;
     u16 family = 0;
     u32 a[4] = {};
     bpf_probe_read_kernel(&family, sizeof(family), base + OFF_FAMILY);
     if (family == 2) {  /* AF_INET */
         bpf_probe_read_kernel(&a[0], sizeof(a[0]), base + OFF_DADDR);
-        return (a[0] & 0xff) == 127;
+        return scope_v4(a[0]);
     }
     if (family == 10) {  /* AF_INET6 */
         bpf_probe_read_kernel(&a, sizeof(a), base + OFF_V6_DADDR);
-        if (a[0] == 0 && a[1] == 0 && a[2] == 0 && a[3] == __builtin_bswap32(1))
-            return 1;
-        return a[0] == 0 && a[1] == 0 && a[2] == __builtin_bswap32(0xffff) &&
-               (a[3] & 0xff) == 127;
+        return scope_v6(a[0], a[1], a[2], a[3]);
     }
-    return 1;  /* not an internet socket */
+    return -1;  /* not an internet socket */
 }
 
 static void count(struct sock *sk, u64 rx, u64 tx) {
-    if (is_local(sk))
+    int scope = scope_of(sk);
+    if (scope < 0)
         return;
-    u32 pid = bpf_get_current_pid_tgid() >> 32;
+    struct key_t key = {};
+    key.pid = bpf_get_current_pid_tgid() >> 32;
+    key.lan = scope;
     struct val_t zero = {}, *val;
-    val = traffic.lookup(&pid);
+    val = traffic.lookup(&key);
     if (!val) {
         bpf_get_current_comm(&zero.comm, sizeof(zero.comm));
-        val = traffic.lookup_or_try_init(&pid, &zero);
+        val = traffic.lookup_or_try_init(&key, &zero);
     }
     if (val) {
         __sync_fetch_and_add(&val->rx, rx);
@@ -165,12 +199,17 @@ def offset_flags():
 
 
 def process_name(pid, comm):
-    """The process's own name, since traffic is often sent from a named thread."""
+    """The program's own name, since traffic is often sent from a named thread."""
     try:
         with open(f"/proc/{pid}/comm") as f:
-            return f.read().strip()
+            name = f.read().strip()
     except OSError:
         return comm
+    try:  # the kernel cuts names at 15 characters
+        exe = os.path.basename(os.readlink(f"/proc/{pid}/exe")).split(" ")[0]
+    except OSError:
+        return name
+    return exe if len(name) == 15 and exe.startswith(name) else name
 
 
 def unescape(text):
@@ -196,22 +235,84 @@ def lookup(pid, comm):
 
 def open_db(path=DB_PATH):
     db = sqlite3.connect(path, timeout=10)
-    db.execute("CREATE TABLE IF NOT EXISTS app_usage(bucket INTEGER, app TEXT, "
-               "rx INTEGER, tx INTEGER, PRIMARY KEY(bucket, app))")
+    db.execute("CREATE TABLE IF NOT EXISTS app_traffic(bucket INTEGER, app TEXT, "
+               "conn TEXT, lan INTEGER, rx INTEGER, tx INTEGER, "
+               "PRIMARY KEY(bucket, app, conn, lan))")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='app_usage'").fetchone():
+        with db:  # records from version 0.1, which had no network or scope
+            db.execute("INSERT OR IGNORE INTO app_traffic "
+                       "SELECT bucket, app, '', 0, rx, tx FROM app_usage")
+            db.execute("DROP TABLE app_usage")
     db.commit()
     return db
 
 
-def store(db, now, samples):
-    """samples: iterable of (pid, comm, rx, tx)."""
-    for pid, comm, rx, tx in samples:
-        if comm in CARRIERS:
-            continue
-        db.execute(
-            "INSERT INTO app_usage VALUES(?,?,?,?) ON CONFLICT(bucket, app) "
-            "DO UPDATE SET rx = rx + excluded.rx, tx = tx + excluded.tx",
-            (int(now) // BUCKET * BUCKET, lookup(pid, comm), rx, tx))
+def add(db, bucket, app, conn, lan, rx, tx):
+    db.execute(
+        "INSERT INTO app_traffic VALUES(?,?,?,?,?,?) "
+        "ON CONFLICT(bucket, app, conn, lan) "
+        "DO UPDATE SET rx = rx + excluded.rx, tx = tx + excluded.tx",
+        (bucket, app, conn, lan, rx, tx))
+
+
+def store(db, now, samples, conn=""):
+    """samples: iterable of (app, lan, rx, tx)."""
+    for app, lan, rx, tx in samples:
+        add(db, int(now) // BUCKET * BUCKET, app, conn, lan, rx, tx)
     db.commit()
+
+
+def midnight(ts):
+    day = datetime.fromtimestamp(ts)
+    return int(datetime(day.year, day.month, day.day).timestamp())
+
+
+def compact(db, now, keep_days=KEEP_DETAIL_DAYS):
+    """Fold records older than keep_days into one per day, to save space."""
+    cutoff = midnight(now - keep_days * 86400)
+    old = [r for r in db.execute(
+        "SELECT bucket, app, conn, lan, rx, tx FROM app_traffic WHERE bucket < ?",
+        (cutoff,)) if r[0] != midnight(r[0])]
+    with db:
+        for bucket, app, conn, lan, rx, tx in old:
+            db.execute("DELETE FROM app_traffic WHERE bucket=? AND app=? AND "
+                       "conn=? AND lan=?", (bucket, app, conn, lan))
+            add(db, midnight(bucket), app, conn, lan, rx, tx)
+
+
+def write_live(samples, seconds, now, path=LIVE_PATH):
+    """Current speed of each app, for the dashboard and the top bar."""
+    rates = {}
+    for app, _, rx, tx in samples:
+        item = rates.setdefault(app, {"app": app, "rx_rate": 0, "tx_rate": 0})
+        item["rx_rate"] += int(rx / seconds)
+        item["tx_rate"] += int(tx / seconds)
+    try:
+        with open(path + ".new", "w") as f:
+            json.dump({"time": now, "apps": list(rates.values())}, f)
+        os.replace(path + ".new", path)
+    except OSError:
+        pass  # run by hand, without the runtime directory
+
+
+def network_finder():
+    """A function giving the current network's profile id, or "" if unknown."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        from netusage import net
+        manager = net.NetworkManager()
+    except Exception:
+        logging.warning("cannot ask NetworkManager; apps will not be split by network")
+        return lambda: ""
+
+    def current():
+        try:
+            active = manager.active()
+            return next((active[i][0] for i in net.physical_interfaces()
+                         if i in active), "")
+        except Exception:
+            return ""
+    return current
 
 
 def main():
@@ -226,18 +327,27 @@ def main():
     bpf.attach_kretprobe(event="tcp_recvmsg", fn_name="recv_return")
     db = open_db()
     traffic = bpf["traffic"]
+    current_network = network_finder()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     logging.info("recording per-app usage")
+    last, compacted = time.monotonic(), None
     while not stop.wait(INTERVAL):
         samples = []
         for key, value in list(traffic.items()):
-            comm = process_name(key.value, value.comm.decode(errors="replace"))
-            samples.append((key.value, comm, value.rx, value.tx))
+            comm = process_name(key.pid, value.comm.decode(errors="replace"))
+            if comm not in CARRIERS:
+                samples.append((lookup(key.pid, comm), key.lan, value.rx, value.tx))
             del traffic[key]
+        now, mono = time.time(), time.monotonic()
+        write_live(samples, max(mono - last, 1), now)
+        last = mono
         try:
-            store(db, time.time(), samples)
+            store(db, now, samples, current_network())
+            if compacted != datetime.fromtimestamp(now).date():
+                compact(db, now)
+                compacted = datetime.fromtimestamp(now).date()
         except sqlite3.Error:
             logging.exception("could not save; this interval is lost")
 
