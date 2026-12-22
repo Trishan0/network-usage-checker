@@ -33,7 +33,7 @@ class ServerTest(unittest.TestCase):
             return error.code
 
     def test_pages_and_ranges(self):
-        for path in ("/", "/app.js", "/style.css", "/jakarta.woff2", "/api/summary", "/api/today",
+        for path in ("/", "/app.js", "/theme.js", "/style.css", "/jakarta.woff2", "/api/summary", "/api/today",
                      "/api/config", "/api/app?name=x&from=2026-01-01&to=2026-01-31",
                      "/api/usage?from=2026-01-01&to=2026-01-31",
                      "/api/export.csv?from=2026-01-01&to=2026-01-31",
