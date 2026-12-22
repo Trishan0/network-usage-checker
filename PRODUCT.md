@@ -20,6 +20,6 @@ a limit is reached.
 
 - Served locally by the tracker; plain HTML, CSS and JavaScript, no build step,
   no requests to other hosts.
-- Spacious layout that looks native to Ubuntu (GNOME) and follows the system's
-  light or dark setting.
+- Modern, colourful dashboard with a sidebar and bold tiles (chosen from
+  previews), following the system's light or dark setting.
 - Network names are chosen by strangers and must be treated as untrusted text.

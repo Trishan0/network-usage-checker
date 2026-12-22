@@ -31,17 +31,19 @@ function fail(message) {
 
 /* ---------- shared pieces ---------- */
 
-const icons = new Map();  // one loaded element per app, so live lists do not flicker
+const badges = new Map();  // one loaded element per app, so live lists do not flicker
 
 function appIcon(name) {
-  if (!icons.has(name)) {
-    const img = el("img", { alt: "", class: "icon", src: "/api/icon?app=" + encodeURIComponent(name) });
-    const box = el("span", { class: "letter", "aria-hidden": "true" }, img,
+  if (!badges.has(name)) {
+    const tint = [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;  // stable per app
+    const img = el("img", { alt: "", src: "/api/icon?app=" + encodeURIComponent(name) });
+    const box = el("span", { class: "badge t" + tint, "aria-hidden": "true" }, img,
       el("span", {}, name.slice(0, 1).toUpperCase()));
     img.onload = () => box.classList.add("loaded");
-    icons.set(name, box);
+    badges.set(name, box);
   }
-  return icons.get(name).isConnected ? icons.get(name).cloneNode(true) : icons.get(name);
+  const box = badges.get(name);
+  return box.isConnected ? box.cloneNode(true) : box;
 }
 
 function bar(fraction) {
@@ -58,41 +60,172 @@ function fill(list, rows, empty) {
   list.replaceChildren(...(rows.length ? rows : [el("li", { class: "empty" }, empty)]));
 }
 
-/* ---------- overview ---------- */
-
-const PERIOD_NAME = { day: "Daily", week: "Weekly", month: "Monthly" };
-
-function limitRow(limit, button) {
-  const used = limit.used / limit.bytes;
-  const state = used >= 1 ? "over" : used >= 0.8 ? "near" : "ok";
-  const words = used >= 1 ? "Over limit" : used >= 0.8 ? "Nearly used" : `${size(limit.bytes - limit.used)} left`;
-  return el("li", { class: "row plain " + state },
-    title(`${PERIOD_NAME[limit.period]}, ${limit.target || "all networks"}`,
-      `${size(limit.used)} of ${size(limit.bytes)} (${Math.round(used * 100)}%)`),
-    el("span", { class: "value" }, el("span", { class: "state" }, words), button ? " " : null, button),
-    bar(used));
+/* A size with its unit set smaller, for the large figures. */
+function figure(node, n, suffix = "") {
+  const [value, unit] = size(n).split(" ");
+  node.replaceChildren(value, el("span", { class: "unit" }, unit + suffix));
 }
 
-async function refreshOverview() {
-  const [live, summary, config] = await Promise.all([api("/api/live"), api("/api/summary"), api("/api/config")]);
-  const today = summary.day;
-  $("today-total").textContent = size(sum(today));
-  $("today-split").textContent = `${size(today.rx)} downloaded, ${size(today.tx)} uploaded`;
-  $("connection").textContent = live.networks.length
-    ? `On ${live.networks.join(", ")}  ·  ↓ ${size(live.rx_rate)}/s  ↑ ${size(live.tx_rate)}/s`
-    : "Not connected";
-  $("meters").replaceChildren(...(config.limits.length ? config.limits.map((l) => limitRow(l))
-    : [el("div", { class: "empty" }, "No limits yet. ",
-      el("a", { href: "#settings" }, "Add a data limit"), " to see how close you are.")]));
-  fill($("now"), (live.apps || []).map((a) => el("li", { class: "row" }, appIcon(a.name), title(a.name),
-    el("span", { class: "value" }, `↓ ${size(a.rx_rate)}/s  ↑ ${size(a.tx_rate)}/s`))),
-    "No app is moving data right now. This list needs per-app tracking.");
-  $("periods").replaceChildren(...[["week", "This week"], ["month", "This billing month"]].map(([key, name]) => {
-    const p = summary[key];
-    return el("div", {}, el("dt", {}, name), el("dd", {}, size(sum(p)),
-      el("span", {}, split(p)),
-      p.forecast ? el("span", {}, `On track for ${size(p.forecast)}`) : null));
-  }));
+function svg(tag, attrs, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+
+/* parts: [[fraction, class]] drawn clockwise from the top */
+function ring(parts, big, small, name) {
+  const r = 75, round = 2 * Math.PI * r;
+  const art = svg("svg", { width: 170, height: 170, role: "img", "aria-label": name },
+    svg("circle", { class: "base", cx: 85, cy: 85, r }));
+  let at = 0;
+  for (const [fraction, cls] of parts) {
+    const length = Math.max(0, Math.min(1, fraction) * round - (parts.length > 1 ? 3 : 0));
+    if (length) art.append(svg("circle", { class: "part " + cls, cx: 85, cy: 85, r,
+      "stroke-dasharray": `${length} ${round}`, "stroke-dashoffset": -at, transform: "rotate(-90 85 85)" }));
+    at += fraction * round;
+  }
+  return el("div", { class: "ring" }, art, el("div", {}, el("strong", {}, big), el("span", {}, small)));
+}
+
+function networkRing(target, data) {
+  const named = data.networks.filter((n) => n.name !== EARLIER);
+  const earlier = data.networks.find((n) => n.name === EARLIER);
+  const top = named.slice(0, 4);
+  const rest = named.slice(4).reduce((n, r) => n + sum(r), 0);
+  const rows = [...top.map((n) => [n.name, sum(n)]), ...(rest ? [["Other networks", rest]] : [])];
+  const all = rows.reduce((n, [, v]) => n + v, 0);
+  const [value, unit] = size(all).split(" ");
+  target.replaceChildren(
+    ring(rows.map(([, v], i) => [all ? v / all : 0, "s" + (i + 1)]), value, unit, "Share of data by network"),
+    el("ul", { class: "keys" }, ...rows.map(([name, v], i) =>
+      el("li", {}, el("i", { class: "s" + (i + 1) }), name, el("strong", {}, size(v))))),
+    ...(earlier ? [el("p", { class: "muted" }, `Plus ${size(sum(earlier))} from before networks were recorded.`)] : []));
+}
+
+/* ---------- chart ---------- */
+
+function tick(label, group) {
+  if (group === "hour") return label.slice(11);
+  if (group === "year") return label;
+  if (group === "month") return parse(label + "-01").toLocaleDateString(undefined, { month: "short" });
+  return nice(parse(label));
+}
+
+/* Level tangents at every point, so a curve never dips below zero between values. */
+function curve(points) {
+  return points.reduce((d, [x, y], i) => {
+    if (!i) return `M${x} ${y}`;
+    const [px, py] = points[i - 1], mid = (px + x) / 2;
+    return `${d}C${mid} ${py} ${mid} ${y} ${x} ${y}`;
+  }, "");
+}
+
+const charts = new Map();  // element -> [series, group], kept for resizing
+
+function chart(box, series, group) {
+  charts.set(box, [series, group]);
+  const W = Math.max(box.clientWidth, 260), H = 260, left = 56, right = 8, bottom = 22, top = 26;
+  const peak = Math.max(MB, ...series.map((p) => Math.max(p.rx, p.tx)));
+  const unit = peak >= GB ? GB : MB;
+  const raw = peak / unit / 3, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].find((m) => m * mag >= raw) * mag * unit;
+  const max = Math.ceil(peak / step) * step;
+  const many = series.length > 1;
+  const x = (i) => many ? left + i * (W - left - right) / (series.length - 1) : (left + W) / 2;
+  const y = (v) => top + (H - top - bottom) * (1 - v / max);
+  const gradient = "fade-" + box.id;
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Download and upload over time" },
+    svg("defs", {}, svg("linearGradient", { id: gradient, x1: 0, y1: 0, x2: 0, y2: 1 },
+      svg("stop", { class: "from", offset: 0 }), svg("stop", { class: "to", offset: 1 }))));
+  for (let v = 0; v <= max + step / 2; v += step) {
+    root.append(svg("line", { class: "grid", x1: left, x2: W, y1: y(v), y2: y(v) }),
+      svg("text", { x: left - 8, y: y(v) + 4, "text-anchor": "end" },
+        `${+(v / unit).toFixed(2)} ${unit === GB ? "GB" : "MB"}`));
+  }
+  // The axis covers the whole period, but the lines stop at the present.
+  const now = new Date();
+  const present = `${iso(now)} ${String(now.getHours()).padStart(2, "0")}:00`;
+  const past = series.filter((p) => p.label <= present.slice(0, p.label.length));
+  const rx = past.map((p, i) => [x(i), y(p.rx)]), tx = past.map((p, i) => [x(i), y(p.tx)]);
+  if (past.length > 1) {
+    root.append(svg("path", { class: "area", fill: `url(#${gradient})`,
+      d: `${curve(rx)}L${x(past.length - 1)} ${y(0)}L${x(0)} ${y(0)}Z` }),
+    svg("path", { class: "line rx", d: curve(rx) }), svg("path", { class: "line tx", d: curve(tx) }));
+  }
+  const every = Math.ceil(series.length / Math.max(1, Math.floor((W - left) / 70)));
+  series.forEach((p, i) => {
+    if (i % every === 0) root.append(svg("text", { x: x(i), y: H - 4,
+      "text-anchor": i === 0 && many ? "start" : "middle" }, tick(p.label, group)));
+  });
+  const top1 = series.reduce((best, p, i) => p.rx > series[best].rx ? i : best, 0);
+  const guide = svg("line", { class: "guide", y1: top, y2: y(0), visibility: "hidden" });
+  const dot = svg("circle", { class: "dot", r: 6 });
+  const tip = el("div", { class: "tip" });
+  const point = (i, hover) => {
+    const p = series[i];
+    dot.setAttribute("cx", x(i));
+    dot.setAttribute("cy", y(p.rx));
+    guide.setAttribute("x1", x(i));
+    guide.setAttribute("x2", x(i));
+    guide.setAttribute("visibility", hover ? "visible" : "hidden");
+    tip.textContent = hover ? `${tick(p.label, group)}\nDownload ${size(p.rx)}\nUpload ${size(p.tx)}`
+      : `${tick(p.label, group)}   ${size(p.rx)}`;
+    tip.style.left = Math.max(70, Math.min(x(i) / W * box.clientWidth, box.clientWidth - 70)) + "px";
+    tip.style.top = Math.max(0, y(p.rx) - (hover ? 72 : 44)) + "px";
+    tip.hidden = !hover && !sum(p);
+    dot.setAttribute("visibility", !hover && !sum(p) ? "hidden" : "visible");
+  };
+  root.append(guide, dot);
+  const slot = (W - left) / series.length;
+  series.forEach((_, i) => {
+    const hit = svg("rect", { class: "hit", y: top, width: slot, height: H - top - bottom,
+      x: many ? x(i) - slot / 2 : left });
+    hit.addEventListener("pointerenter", () => point(i, true));
+    hit.addEventListener("pointerleave", () => point(top1, false));
+    root.append(hit);
+  });
+  box.replaceChildren(root, tip);
+  point(top1, false);
+}
+
+function note(node, data) {
+  const rest = sum(data.unplotted);
+  node.textContent = rest
+    ? `${size(rest)} of this total is older imported data known only per day or month, so it is not drawn. The Year view shows it.` : "";
+}
+
+/* ---------- limits ---------- */
+
+const PERIOD_NAME = { day: "Daily", week: "Weekly", month: "Monthly" };
+const used = (l) => l.used / l.bytes;
+
+function limitRow(limit, button) {
+  const share = used(limit);
+  const status = share >= 1 ? "over" : share >= 0.8 ? "near" : "ok";
+  const words = share >= 1 ? "Over limit" : share >= 0.8 ? "Nearly used" : `${size(limit.bytes - limit.used)} left`;
+  return el("li", { class: "row plain boxed " + status },
+    title(`${PERIOD_NAME[limit.period]}, ${limit.target || "all networks"}`,
+      `${size(limit.used)} of ${size(limit.bytes)} (${Math.round(share * 100)}%)`),
+    el("span", { class: "value" }, el("span", { class: "state" }, words), button ? " " : null, button),
+    bar(share));
+}
+
+/* The yellow tile shows the limit closest to being reached. */
+function gauge(limits, week) {
+  const limit = [...limits].sort((a, b) => used(b) - used(a))[0];
+  if (!limit) {
+    $("gauge-title").textContent = "This week";
+    const [value, unit] = size(sum(week)).split(" ");
+    $("gauge").replaceChildren(ring([], value, unit, "Data used this week"));
+    $("gauge-note").replaceChildren(el("a", { href: "#limits" }, "Set a limit"), " to see what is left.");
+    return;
+  }
+  const share = used(limit), left = limit.bytes - limit.used;
+  $("gauge-title").textContent = `${PERIOD_NAME[limit.period]} limit, ${limit.target || "all networks"}`;
+  $("gauge").replaceChildren(ring([[share, ""]], Math.round(share * 100) + "%", "used", "Share of the limit used"));
+  $("gauge-note").replaceChildren(el("strong", {}, size(Math.abs(left))),
+    ` ${left < 0 ? "over" : "left of"} ${left < 0 ? "the limit" : size(limit.bytes)}`);
 }
 
 /* ---------- period picker ---------- */
@@ -158,79 +291,83 @@ function syncPicker(r) {
   $("next").disabled = state.offset >= 0;
 }
 
-/* ---------- history ---------- */
+/* ---------- live figures: overview tiles and sidebar ---------- */
 
-function svg(tag, attrs, text) {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-  if (text) node.textContent = text;
-  return node;
+async function refreshLive() {
+  const [live, summary, settings] = await Promise.all([api("/api/live"), api("/api/summary"), api("/api/config")]);
+  const today = summary.day, month = summary.month;
+  $("month-total").textContent = size(sum(month));
+  const cap = settings.limits.find((l) => l.period === "month" && l.scope === "all");
+  $("month-bar").replaceChildren(...(cap ? [bar(used(cap))] : []));
+  $("month-note").textContent = [month.forecast ? `On track for ${size(month.forecast)}` : "",
+    cap ? `limit ${size(cap.bytes)}` : ""].filter(Boolean).join(", ");
+  figure($("today-total"), sum(today));
+  $("today-down").textContent = "Down " + size(today.rx);
+  $("today-up").textContent = "Up " + size(today.tx);
+  $("connection").replaceChildren(...(live.networks.length
+    ? [el("span", { class: "live" }), live.networks.join(", ")] : ["Not connected"]));
+  figure($("rx-rate"), live.rx_rate, "/s");
+  $("tx-rate").textContent = size(live.tx_rate) + "/s";
+  gauge(settings.limits, summary.week);
+  fill($("overview-limits"), settings.limits.map((l) => limitRow(l)), "No limits yet.");
+  return live;
 }
 
-function tick(label, group) {
-  if (group === "hour") return label.slice(11);
-  if (group === "year") return label;
-  if (group === "month") return parse(label + "-01").toLocaleDateString(undefined, { month: "short" });
-  return nice(parse(label));
+let liveApps = [];
+
+function topApps(apps) {
+  const rows = (apps || []).slice(0, 5), most = Math.max(1, ...rows.map(sum));
+  const now = new Map(liveApps.map((a) => [a.name, a.rx_rate + a.tx_rate]));
+  fill($("top-apps"), rows.map((a) => el("li", { class: "row" }, appIcon(a.name),
+    title(a.name, now.has(a.name) ? `using ${size(now.get(a.name))}/s now` : split(a)),
+    el("span", { class: "value" }, size(sum(a))), bar(sum(a) / most))),
+    apps === null ? "Per-app tracking is not installed. See the README." : "No app usage recorded today.");
 }
 
-let series = [], seriesGroup = "day";
+/* ---------- views ---------- */
 
-function chart() {
-  const box = $("chart");
-  const W = Math.max(box.clientWidth, 280), H = 280, left = 60, bottom = 24, top = 8;
-  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Download and upload over time" });
-  const tip = el("div", { id: "tip" });
-  tip.hidden = true;
-  const peak = Math.max(MB, ...series.map(sum));
-  const unit = peak >= GB ? GB : MB;
-  const raw = peak / unit / 4, mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].find((m) => m * mag >= raw) * mag * unit;
-  const max = Math.ceil(peak / step) * step;
-  const y = (v) => top + (H - top - bottom) * (1 - v / max);
-  for (let v = 0; v <= max + step / 2; v += step) {
-    root.append(svg("line", { x1: left, x2: W, y1: y(v), y2: y(v) }),
-      svg("text", { x: left - 8, y: y(v) + 4, "text-anchor": "end" },
-        `${+(v / unit).toFixed(2)} ${unit === GB ? "GB" : "MB"}`));
-  }
-  const slot = (W - left) / series.length;
-  const width = Math.max(1, Math.min(24, slot - 3));
-  const every = Math.ceil(series.length / Math.max(1, Math.floor((W - left) / 64)));
-  series.forEach((p, i) => {
-    const x = left + i * slot + (slot - width) / 2;
-    const mid = y(p.rx), high = y(sum(p));
-    if (p.rx) root.append(svg("rect", { class: "rx", x, y: mid, width, height: y(0) - mid, rx: 2 }));
-    if (p.tx) root.append(svg("rect", { class: "tx", x, y: high, width, rx: 2,
-      height: Math.max(0.5, mid - high - (p.rx ? 2 : 0)) }));
-    if (i % every === 0) root.append(svg("text", { x: x + width / 2, y: H - 6, "text-anchor": "middle" },
-      tick(p.label, seriesGroup)));
-    const hit = svg("rect", { class: "hit", x: left + i * slot, y: top, width: slot, height: H - top - bottom });
-    hit.addEventListener("pointerenter", () => {
-      tip.textContent = `${tick(p.label, seriesGroup)}\nDownload ${size(p.rx)}\nUpload ${size(p.tx)}\nTotal ${size(sum(p))}`;
-      tip.hidden = false;
-      tip.style.left = Math.max(0, Math.min(x + 16, W - 170)) + "px";
-    });
-    hit.addEventListener("pointerleave", () => { tip.hidden = true; });
-    root.append(hit);
-  });
-  box.replaceChildren(root, tip);
+async function showOverview(mine) {
+  const r = range(), now = new Date();
+  const day = { from: now, to: now, group: "hour" };
+  const back = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13);
+  const live = await refreshLive();
+  const [data, today, recent] = await Promise.all([api("/api/usage?" + query(r)),
+    api("/api/usage?" + query(day)), api("/api/usage?" + query({ from: back, to: now, group: "day" }))]);
+  if (mine !== request) return;
+  liveApps = live.apps || [];
+  const most = Math.max(1, ...recent.series.map(sum));
+  $("spark").replaceChildren(...recent.series.map((p) => {
+    const column = el("i", { title: `${tick(p.label, "day")}: ${size(sum(p))}` });
+    column.style.height = sum(p) / most * 100 + "%";
+    return column;
+  }));
+  chart($("overview-chart"), data.series, data.group);
+  note($("overview-unplotted"), data);
+  networkRing($("overview-ring"), data);
+  topApps(today.apps);
 }
 
-function showHistory(data) {
-  series = data.series;
-  seriesGroup = data.group;
-  $("history-total").textContent = size(sum(data.total));
-  chart();
-  const rest = sum(data.unplotted);
-  $("unplotted").textContent = rest
-    ? `${size(rest)} of this total is older imported data known only per day or month, so it is not drawn. The Year view shows it.` : "";
+async function showHistory(mine) {
+  const r = range();
+  const names = [...new Set((await api("/api/config")).connections.map((c) => c.alias || c.name))];
+  const chosen = names.includes($("network").value) ? $("network").value : "";
+  $("network").replaceChildren(el("option", { value: "" }, "All networks"),
+    ...names.map((n) => el("option", { value: n }, n)));
+  $("network").value = chosen;
+  const only = chosen ? { network: chosen } : {};
+  const data = await api("/api/usage?" + query(r, only));
+  if (mine !== request) return;  // a newer choice is already loading
+  $("export").href = "/api/export.csv?" + query(r, only);
+  figure($("history-total"), sum(data.total));
+  figure($("history-rx"), data.total.rx);
+  figure($("history-tx"), data.total.tx);
+  chart($("chart"), data.series, data.group);
+  note($("unplotted"), data);
   const rows = data.series.filter(sum).reverse().map((p) => el("tr", {},
     ...[tick(p.label, data.group), size(p.rx), size(p.tx), size(sum(p))].map((c) => el("td", {}, c))));
   $("table").replaceChildren(el("tr", {}, ...["Period", "Download", "Upload", "Total"].map((h) => el("th", {}, h))),
     ...(rows.length ? rows : [el("tr", {}, el("td", { colspan: 4 }, "No usage recorded in this period."))]));
 }
-
-/* ---------- apps and networks ---------- */
 
 let open = null;  // "app:Name" or "network:Name"
 
@@ -271,7 +408,7 @@ function ranked(list, kind, rows, r, empty) {
     const item = el("li", {}, button);
     button.onclick = async () => {
       const was = open === key;
-      for (const other of document.querySelectorAll("#usage [aria-expanded=true]")) {
+      for (const other of list.querySelectorAll("[aria-expanded=true]")) {
         other.setAttribute("aria-expanded", "false");
         other.parentElement.querySelector(".detail")?.remove();
       }
@@ -286,14 +423,22 @@ function ranked(list, kind, rows, r, empty) {
   }), empty);
 }
 
-function showUsage(data, r) {
-  ranked($("apps"), "app", data.apps || [], r, data.apps === null
+async function showApps(mine) {
+  const r = range(), data = await api("/api/usage?" + query(r));
+  if (mine !== request) return;
+  ranked($("app-list"), "app", data.apps || [], r, data.apps === null
     ? "Per-app tracking is not installed. See the README." : "No app usage recorded in this period.");
-  ranked($("networks"), "network", data.networks.filter((n) => n.name !== EARLIER), r,
-    "No named network has usage in this period.");
   const gap = sum(data.total) - (data.apps || []).reduce((n, a) => n + sum(a), 0);
   $("unrecorded").textContent = data.apps && gap > MB
     ? `About ${size(gap)} more is not recorded per app: system traffic, or usage from before per-app tracking began.` : "";
+}
+
+async function showNetworks(mine) {
+  const r = range(), data = await api("/api/usage?" + query(r));
+  if (mine !== request) return;
+  ranked($("network-list"), "network", data.networks.filter((n) => n.name !== EARLIER), r,
+    "No named network has usage in this period.");
+  networkRing($("network-ring"), data);
   const earlier = data.networks.find((n) => n.name === EARLIER);
   $("earlier").replaceChildren(...(earlier ? [el("li", { class: "row plain" },
     title("Before the network was recorded",
@@ -301,7 +446,7 @@ function showUsage(data, r) {
     el("span", { class: "value" }, size(sum(earlier))))] : []));
 }
 
-/* ---------- settings ---------- */
+/* ---------- limits and settings ---------- */
 
 let config = { connections: [], limits: [] };
 
@@ -318,7 +463,7 @@ function targets() {
 
 async function showSettings() {
   config = await api("/api/config");
-  fill($("limits"), config.limits.map((l) => {
+  fill($("limit-list"), config.limits.map((l) => {
     const remove = el("button", { type: "button" }, "Remove");
     remove.onclick = () => save("/api/limit/delete", { id: l.id });
     return limitRow(l, remove);
@@ -347,6 +492,7 @@ async function save(path, body) {
     fail("");
     state.billingDay = (await api("/api/config")).billing_day;
     await showSettings();
+    await refreshLive();
   } catch (error) {
     fail("Not saved: " + error.message);
     window.scrollTo(0, 0);
@@ -355,41 +501,33 @@ async function save(path, body) {
 
 /* ---------- navigation ---------- */
 
-const VIEWS = ["overview", "history", "usage", "settings"];
-const view = () => VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
+const VIEWS = { overview: ["Overview", showOverview], history: ["History", showHistory],
+  apps: ["Apps", showApps], networks: ["Networks", showNetworks], limits: ["Limits", showSettings] };
+const view = () => Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : "overview";
 let request = 0;
+
+function explain(error) {
+  // fetch() throws a TypeError only when the tracker cannot be reached.
+  fail("Could not load: " + error.message + (error instanceof TypeError
+    ? ". Check that the tracker is running: systemctl --user status netusage" : ""));
+}
 
 async function render() {
   const current = view(), mine = ++request;
-  for (const id of VIEWS) $(id).hidden = id !== current;
+  for (const id of Object.keys(VIEWS)) $(id).hidden = id !== current;
   for (const a of document.querySelectorAll("nav a"))
     a.hash === "#" + current ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
-  $("period").hidden = !["history", "usage"].includes(current);
+  $("title").textContent = VIEWS[current][0];
+  $("subtitle").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  $("period").hidden = current === "limits";
+  $("custom").hidden = true;
+  if (current !== "limits") syncPicker(range());
   try {
-    if (current === "overview") await refreshOverview();
-    else if (current === "settings") await showSettings();
-    else {
-      const r = range();
-      syncPicker(r);
-      let only = {};
-      if (current === "history") {
-        const names = [...new Set((await api("/api/config")).connections.map((c) => c.alias || c.name))];
-        const chosen = names.includes($("network").value) ? $("network").value : "";
-        $("network").replaceChildren(el("option", { value: "" }, "All networks"),
-          ...names.map((n) => el("option", { value: n }, n)));
-        $("network").value = chosen;
-        if (chosen) only = { network: chosen };
-      }
-      const data = await api("/api/usage?" + query(r, only));
-      if (mine !== request) return;  // a newer choice is already loading
-      $("export").href = "/api/export.csv?" + query(r, only);
-      current === "history" ? showHistory(data) : showUsage(data, r);
-    }
-    fail("");
+    await VIEWS[current][1](mine);
+    if (current !== "overview") await refreshLive();  // keeps the sidebar current
+    if (mine === request) fail("");
   } catch (error) {
-    // fetch() throws a TypeError only when the tracker cannot be reached.
-    if (mine === request) fail("Could not load: " + error.message + (error instanceof TypeError
-      ? ". Check that the tracker is running: systemctl --user status netusage" : ""));
+    if (mine === request) explain(error);
   }
 }
 
@@ -403,7 +541,13 @@ $("limit").elements.scope.onchange = targets;
 $("limit").onsubmit = (e) => { e.preventDefault(); save("/api/limit", Object.fromEntries(new FormData(e.target))); };
 $("billing").onsubmit = (e) => { e.preventDefault(); save("/api/billing", { day: $("billing-day").value }); };
 window.onhashchange = render;
-window.onresize = () => { if (view() === "history") chart(); };
-setInterval(() => { if (view() === "overview" && !document.hidden) render(); }, 3000);
+window.onresize = () => { for (const [box, args] of charts) if (box.clientWidth) chart(box, ...args); };
+
+// The tiles update every 3 seconds; charts and lists once a minute, so hovering is not interrupted.
+setInterval(async () => {
+  if (view() !== "overview" || document.hidden) return;
+  try { liveApps = (await refreshLive()).apps || []; fail(""); } catch (error) { explain(error); }
+}, 3000);
+setInterval(() => { if (view() === "overview" && !document.hidden) render(); }, 60000);
 
 api("/api/config").then((c) => { state.billingDay = c.billing_day; }).finally(render);

@@ -1,0 +1,5 @@
+jakarta.woff2 and jakarta-ext.woff2 are Plus Jakarta Sans,
+Copyright 2020 The Plus Jakarta Sans Project Authors
+(https://github.com/tokotype/PlusJakartaSans).
+Licensed under the SIL Open Font License, Version 1.1:
+https://openfontlicense.org
