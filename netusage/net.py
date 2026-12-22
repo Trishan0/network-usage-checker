@@ -40,6 +40,8 @@ class NetworkManager:
             pass
         found = {}
         for ac in self._client.get_active_connections():
+            if ac.get_vpn():  # it may list the Wi-Fi adapter as its device
+                continue
             kind = ac.get_connection_type()
             for device in ac.get_devices():
                 for name in (device.get_iface(), device.get_ip_iface()):
