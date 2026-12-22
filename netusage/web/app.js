@@ -198,6 +198,33 @@ function note(node, data) {
     ? `${size(rest)} of this total is older imported data known only per day or month, so it is not drawn. The Year view shows it.` : "";
 }
 
+/* ---------- heatmap ---------- */
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function heatmap(data) {
+  const values = data.cells.flat().filter((v) => v !== null);
+  const most = Math.max(0, ...values);
+  $("heat-card").hidden = !most;
+  if (!most) return;
+  // The square root keeps quiet hours visible beside one very busy hour.
+  const level = (v) => v ? Math.ceil(4 * Math.sqrt(v / most)) : 0;
+  const hours = [...Array(24).keys()];
+  $("heat").replaceChildren(
+    el("tr", {}, el("th", {}), ...hours.map((h) =>
+      el("th", { scope: "col" }, h % 3 ? el("span", { class: "hidden-text" }, h + ":00") : String(h)))),
+    ...data.cells.map((row, day) => el("tr", {}, el("th", { scope: "row" }, WEEKDAYS[day]),
+      ...row.map((v, hour) => {
+        const text = `${WEEKDAYS[day]} ${hour}:00, ${v === null ? "no records" : "average " + size(v)}`;
+        return el("td", { class: v === null ? "none" : "q" + level(v), title: text },
+          el("span", { class: "hidden-text" }, text));
+      }))));
+  $("heat-key").replaceChildren("Less", ...[0, 1, 2, 3, 4].map((q) => el("i", { class: "q" + q })),
+    `More, up to ${size(most)}`);
+  $("heat-note").textContent =
+    `Average for each hour of the week, from ${nice(parse(data.from), { year: "numeric" })}. Point at a square for its value.`;
+}
+
 /* ---------- limits ---------- */
 
 const PERIOD_NAME = { day: "Daily", week: "Weekly", month: "Monthly" };
@@ -395,7 +422,10 @@ async function showHistory(mine) {
   $("network").value = chosen;
   const only = chosen ? { network: chosen } : {};
   const data = await api("/api/usage?" + query(r, only));
+  const week = (parse(iso(r.to)) - parse(iso(r.from))) / 86400000 >= 6;
+  const map = week ? await api("/api/heatmap?" + query(r, only)) : null;
   if (mine !== request) return;  // a newer choice is already loading
+  if (map) heatmap(map); else $("heat-card").hidden = true;
   $("export").href = "/api/export.csv?" + query(r, only);
   figure($("history-total"), sum(data.total));
   figure($("history-rx"), data.total.rx);

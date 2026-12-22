@@ -1,5 +1,6 @@
 """Reports over the stored buckets. All calendar maths is in local time."""
 import sqlite3
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -178,6 +179,42 @@ def report(db, first, last, group, network=None, apps_path=APPS_DB):
         "networks": networks, "total": totals(chosen), "apps": per_app,
         "unplotted": unplotted,
     }
+
+
+def heatmap(db, first, last, network=None, now=None):
+    """Average bytes in each hour of each weekday, Monday first.
+
+    Quiet hours count as zero. Hours that have not ended, or that came before
+    detailed records began, are left out; a cell with none of them is None.
+    """
+    oldest = db.execute("SELECT MIN(bucket) m FROM all_usage WHERE res = 0").fetchone()["m"]
+    now = datetime.now().timestamp() if now is None else now
+    cells = [[None] * 24 for _ in range(7)]
+    if oldest is None:
+        return {"from": None, "cells": cells}
+    start = max(stamp(first), oldest)
+    end = min(stamp(last + timedelta(days=1)), now)
+    hours = {}  # start of a counted hour -> bytes
+    moment = datetime.fromtimestamp(start).replace(minute=0, second=0, microsecond=0)
+    while (moment + timedelta(hours=1)).timestamp() <= end:
+        hours[moment] = 0
+        moment += timedelta(hours=1)
+    for r in db.execute(
+            "SELECT u.bucket, u.rx + u.tx total, c.id, c.name, c.alias FROM all_usage u "
+            "JOIN connections c ON c.id = u.conn_id "
+            "WHERE u.res = 0 AND u.bucket >= ? AND u.bucket < ?", (start, end)):
+        if network and display_name(r) != network:
+            continue
+        hour = datetime.fromtimestamp(r["bucket"]).replace(minute=0, second=0, microsecond=0)
+        if hour in hours:
+            hours[hour] += r["total"]
+    sums, counts = defaultdict(int), defaultdict(int)
+    for hour, amount in hours.items():
+        sums[hour.weekday(), hour.hour] += amount
+        counts[hour.weekday(), hour.hour] += 1
+    for (day, hour), count in counts.items():
+        cells[day][hour] = sums[day, hour] // count
+    return {"from": datetime.fromtimestamp(start).date().isoformat(), "cells": cells}
 
 
 def summary(db, today):
