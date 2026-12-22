@@ -3,80 +3,109 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Network Usage</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>Network Usage</h1>
-  <div id="live">Connecting…</div>
+  <nav aria-label="Views">
+    <a href="#overview">Overview</a>
+    <a href="#history">History</a>
+    <a href="#usage">Apps &amp; networks</a>
+    <a href="#settings">Limits &amp; settings</a>
+  </nav>
 </header>
-<main>
-  <section class="cards" id="cards"></section>
 
-  <section class="panel">
+<main>
+  <p id="error" role="alert" hidden></p>
+
+  <section id="overview" class="view" hidden>
+    <div class="today">
+      <h2>Used today</h2>
+      <p id="today-total" class="figure">…</p>
+      <p id="today-split" class="quiet"></p>
+      <p id="connection"></p>
+    </div>
+    <h2>Limits</h2>
+    <div id="meters" class="boxed"></div>
     <h2>Using data now</h2>
-    <table id="now"></table>
+    <ul id="now" class="boxed"></ul>
+    <h2>So far</h2>
+    <dl id="periods" class="boxed"></dl>
   </section>
 
-  <section class="panel">
-    <form id="range" class="filters">
-      <div id="presets">
-        <button type="button" data-preset="today">Hourly</button>
-        <button type="button" data-preset="daily">Daily</button>
-        <button type="button" data-preset="weekly">Weekly</button>
-        <button type="button" data-preset="monthly">Monthly</button>
-        <button type="button" data-preset="yearly">Yearly</button>
-      </div>
+  <div id="period" hidden>
+    <div class="segmented" role="group" aria-label="Period">
+      <button type="button" data-period="day">Day</button>
+      <button type="button" data-period="week">Week</button>
+      <button type="button" data-period="month">Month</button>
+      <button type="button" data-period="year">Year</button>
+      <button type="button" data-period="custom">Custom</button>
+    </div>
+    <div id="stepper">
+      <button type="button" id="previous" class="round" aria-label="Previous period">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+      <h2 id="range-title" aria-live="polite"></h2>
+      <button type="button" id="next" class="round" aria-label="Next period">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+    </div>
+    <form id="custom" hidden>
       <label>From <input type="date" id="from" required></label>
       <label>To <input type="date" id="to" required></label>
-      <label>By <select id="group">
-        <option value="hour">hour</option><option value="day">day</option>
-        <option value="week">week</option><option value="month">month</option>
-        <option value="year">year</option></select></label>
-      <label>Network <select id="network"><option value="">All</option></select></label>
-      <button type="submit">Show</button>
-      <a id="export" href="#">Export CSV</a>
+      <label>Group by <select id="group">
+        <option value="">automatic</option><option value="hour">hour</option>
+        <option value="day">day</option><option value="week">week</option>
+        <option value="month">month</option><option value="year">year</option>
+      </select></label>
     </form>
-    <p id="error" role="alert"></p>
-    <div class="legend"><span class="rx">Download</span><span class="tx">Upload</span>
-      <strong id="total"></strong></div>
-    <p class="note" id="unplotted"></p>
-    <div id="chart"></div>
-    <details><summary>Table view (history)</summary><table id="history"></table></details>
+  </div>
+
+  <section id="history" class="view" hidden>
+    <div class="boxed pad">
+      <p id="history-total" class="figure small"></p>
+      <p class="legend"><span class="rx">Download</span><span class="tx">Upload</span></p>
+      <div id="chart"></div>
+      <p class="quiet" id="unplotted"></p>
+    </div>
+    <details class="boxed"><summary>Show as a table</summary><table id="table"></table></details>
+    <p><a id="export" class="button" href="#">Export CSV</a></p>
   </section>
 
-  <section>
-    <div class="panel"><h2>By network</h2><table id="networks"></table></div>
-    <div class="panel"><h2>By app</h2><table id="apps"></table>
-      <p class="note">"Not recorded per app" is system traffic and anything from before per-app tracking began.</p>
-      <p class="note">"Local" is the part exchanged with your own network or containers, which does not use your data package. Network totals and limits include local network traffic, but not traffic between containers on this computer.</p></div>
+  <section id="usage" class="view" hidden>
+    <h2>Apps</h2>
+    <ul id="apps" class="boxed"></ul>
+    <p class="quiet" id="unrecorded"></p>
+    <p class="quiet">"Local" traffic stayed on your own network or containers and uses no data package.</p>
+    <h2>Networks</h2>
+    <ul id="networks" class="boxed"></ul>
+    <ul id="earlier" class="boxed"></ul>
   </section>
 
-  <section class="panel">
+  <section id="settings" class="view" hidden>
     <h2>Data limits</h2>
-    <p class="note">A notification appears at 80% and at 100%.</p>
-    <table id="limits"></table>
-    <form id="limit" class="filters">
-      <label>Per <select name="period"><option value="day">day</option>
+    <p class="quiet">You get a desktop notification at 80% and at 100%.</p>
+    <ul id="limits" class="boxed"></ul>
+    <form id="limit" class="boxed pad fields">
+      <label>Every <select name="period"><option value="day">day</option>
         <option value="week">week</option><option value="month">month</option></select></label>
       <label>On <select name="scope"><option value="all">all networks</option>
         <option value="network">one network</option><option value="tag">a tag</option></select></label>
-      <label>Name or tag <input name="target" list="targets"></label>
-      <datalist id="targets"></datalist>
-      <label>Limit (GB) <input name="gb" type="number" min="0.01" step="0.01" required></label>
-      <button type="submit">Save limit</button>
+      <label id="target-field" hidden>Which <select name="target"></select></label>
+      <label>Limit in GB <input name="gb" type="number" min="0.01" step="0.01" required></label>
+      <button type="submit" class="primary">Add limit</button>
     </form>
-    <form id="billing" class="filters">
-      <label>Monthly cycle starts on day <input id="billing-day" type="number" min="1" max="28" required></label>
+
+    <h2>Billing month</h2>
+    <form id="billing" class="boxed pad fields">
+      <label>Starts on day <input id="billing-day" type="number" min="1" max="28" required></label>
       <button type="submit">Save</button>
     </form>
-  </section>
 
-  <section class="panel">
-    <h2>Networks: rename and tag</h2>
-    <p class="note">Give two entries the same name to combine them. Tags can be a provider, such as Dialog or Starlink.</p>
-    <table id="connections"></table>
+    <h2>Network names and tags</h2>
+    <p class="quiet">Give two networks the same name to combine them. A tag groups them, for example by provider.</p>
+    <ul id="connections" class="boxed"></ul>
   </section>
 </main>
 <script src="app.js"></script>
