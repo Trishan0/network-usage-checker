@@ -177,10 +177,10 @@ To test the probes on your kernel without saving anything:
 
     sudo python3 appmon/netusage_apps.py --check
 
-App totals are smaller than network totals. The network also carries packet
-headers, acknowledgements and any VPN wrapping: in that test the uploads of
-acknowledgements came to about 9% of the size of a download, with Cloudflare
-WARP on.
+App totals are smaller than network totals, because the network also carries
+packet headers, acknowledgements and any VPN wrapping. For a 10 MB download with
+Cloudflare WARP on, the adapter received 12.1 MB and sent 1.2 MB. Small, chatty
+traffic has a larger share of overhead than big downloads.
 
     sudo apt install python3-bpfcc linux-headers-$(uname -r)
     sudo systemctl enable --now netusage-apps
