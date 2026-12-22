@@ -121,6 +121,8 @@ class Handler(BaseHTTPRequestHandler):
                 "billing_day": int(database.get_setting(db, "billing_day", 1)),
                 "connections": [dict(r) for r in db.execute(
                     "SELECT * FROM connections ORDER BY name")],
+                "saver": {"on": database.get_setting(db, "data_saver", "") == "1",
+                          **self.server.live().get("saver", {})},
                 "packages": packages.all_statuses(db, int(time.time())),
                 "limits": [{**dict(r), "used": alerts.used(db, r, today)[1]}
                            for r in db.execute("SELECT * FROM limits").fetchall()]})
@@ -176,6 +178,8 @@ class Handler(BaseHTTPRequestHandler):
             packages.save(db, data, int(time.time()))
         elif path == "/api/package/delete":
             packages.delete(db, int(data["id"]))
+        elif path == "/api/saver":
+            database.set_setting(db, "data_saver", "1" if data["on"] is True else "")
         elif path == "/api/billing":
             day = int(data["day"])
             if not 1 <= day <= 28:

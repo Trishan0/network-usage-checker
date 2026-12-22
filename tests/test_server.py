@@ -51,6 +51,7 @@ class ServerTest(unittest.TestCase):
         json_type = {"Content-Type": "application/json"}
         self.assertEqual(self.status("/api/package", {"network": "none"}, **json_type), 400)
         self.assertEqual(self.status("/api/package/delete", {"id": 1}, **json_type), 200)
+        self.assertEqual(self.status("/api/saver", {"on": True}, **json_type), 200)
 
     def test_csv_formula_is_neutralised(self):
         self.assertEqual(server.csv_safe("=cmd()"), "'=cmd()")

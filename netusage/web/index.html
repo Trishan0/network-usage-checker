@@ -138,6 +138,12 @@
           <ul id="package-list" class="list"></ul>
           <details id="old-packages" hidden><summary>Ended packages</summary><ul id="ended-list" class="list"></ul></details>
         </div>
+        <div class="card">
+          <h2>Data saver</h2>
+          <label class="check"><input type="checkbox" id="saver"> Mark a network as metered when its package is 80% used</label>
+          <p class="muted">Ubuntu then holds back automatic updates, including security updates, until you renew the package. Browsing, streaming and your own downloads are not blocked. Snap apps may still update.</p>
+          <p id="saver-state"></p>
+        </div>
       </div>
       <form id="package" class="card fields">
         <h2 id="package-title">Add a package</h2>
