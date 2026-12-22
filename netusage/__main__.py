@@ -10,6 +10,7 @@ from . import alerts, apps, db as database, history, net, queries, server, spike
 from .collector import Collector
 from .quality import Quality, asleep
 from .saver import Saver
+from .speedtest import Speedtest
 
 INTERVAL = 2
 
@@ -21,9 +22,10 @@ def run(port):
     saver = Saver(db, manager, collector.boot, alerts.notify)
     state = {"rx_rate": 0, "tx_rate": 0, "networks": []}
     quality = Quality(db)
+    speed = Speedtest()
     web = server.make_server(
         lambda: {**state, "apps": apps.live(), "saver": saver.report,
-                 "quality": quality.status}, port)
+                 "quality": quality.status}, port, speed=speed)
     threading.Thread(target=web.serve_forever, daemon=True).start()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -54,7 +56,8 @@ def run(port):
         try:
             active, primary = collector.active_names, manager.primary()
             conn = primary if primary in active else next(iter(active), None)
-            quality.tick(time.time(), asleep(), conn, manager.wifi_enabled())
+            state["conn"] = conn
+            quality.tick(time.time(), asleep(), conn, manager.wifi_enabled(), speed.running)
         except Exception:
             logging.exception("quality check failed; retrying")
         if time.monotonic() >= next_spike_check:

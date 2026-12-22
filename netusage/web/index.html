@@ -137,6 +137,12 @@
 
   <section id="quality" class="view" hidden>
     <div class="card">
+      <div class="card-head"><h2>Speed test</h2><button type="button" class="primary" id="speed-run">Run a test</button></div>
+      <p class="muted" id="speed-cost"></p>
+      <p id="speed-state" aria-live="polite"></p>
+      <div class="scroll"><table id="speed-table"></table></div>
+    </div>
+    <div class="card">
       <h2>Outage and quality log</h2>
       <label class="check"><input type="checkbox" id="quality-on"> Check the connection about once a minute</label>
       <p class="muted">Each check asks Ubuntu's connectivity server (connectivity-check.ubuntu.com) for a short reply, and tries 1.1.1.1 before calling it a failure. It uses roughly 1 MB a day (an estimate). Times are to that server, through your VPN if one is on.</p>

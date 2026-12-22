@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS latency(
   ms_sum INTEGER, ms_max INTEGER, PRIMARY KEY(bucket, conn_id));
 CREATE TABLE IF NOT EXISTS outages(
   id INTEGER PRIMARY KEY, conn_id TEXT, start INTEGER, end INTEGER, kind TEXT);
+-- Speed tests; down and up are bytes per second, used the data they cost.
+CREATE TABLE IF NOT EXISTS speedtests(
+  id INTEGER PRIMARY KEY, ts INTEGER, conn_id TEXT, ms INTEGER,
+  down INTEGER, up INTEGER, used INTEGER);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 """
 

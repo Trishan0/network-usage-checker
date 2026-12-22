@@ -86,6 +86,11 @@ class QualityTest(unittest.TestCase):
         self.run_for(380, 10, conn="b", slept=500)  # the gap was a suspend
         self.assertEqual(len(self.outages()), 1)
 
+    def test_waits_while_a_speed_test_runs(self):
+        for now in range(T, T + 200, 2):
+            self.q.tick(now, 0, "a", True, busy=True)
+        self.assertEqual(self.probes, 0)
+
     def test_off_means_no_probes(self):
         database.set_setting(self.db, "quality_on", "")
         self.run_for(0, 200)

@@ -15,7 +15,7 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.10.0_all.deb
+    sudo apt install ./dist/netusage_0.11.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
 Use one method, not both. After either, log out and in, then
@@ -73,6 +73,13 @@ tracker asks `connectivity-check.ubuntu.com` for a short reply (and tries
 Three failures in a row are logged as an outage. A dropped connection is logged
 if the same network returns within half an hour, which includes one you
 disconnected by hand. Suspend and switching Wi-Fi off are not outages.
+
+## Speed test
+
+Press "Run a test" on the Quality page. It uses up to 80 MB (60 down, 20 up)
+against Cloudflare's [measurement endpoints](https://developers.cloudflare.com/network-quality/reference/measurement-endpoints/),
+never runs by itself and keeps a history per network. Results are in Mbps and
+include your VPN, if one is on.
 
 ## Import earlier usage
 
