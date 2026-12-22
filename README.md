@@ -33,11 +33,15 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.13.0_all.deb
+    sudo apt install ./dist/netusage_0.14.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
-Use one method, not both. After either, log out and in, then
+After the first install, log out and in, then
 `gnome-extensions enable netusage@trishan0`.
+
+To update either kind, pull and run `./scripts/install.sh`. When the package is
+installed it upgrades the package (asking for your password) and removes any
+per-user copy, so only one version runs. Your history is kept.
 
 Dashboard: <http://127.0.0.1:8765>. Terminal summary: `netusage status`
 (package install only).
