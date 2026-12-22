@@ -8,13 +8,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import db as database
+from . import alerts, apps, db as database
 from . import queries
 
 WEB = Path(__file__).parent / "web"
 PORT = 8765
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
+STATIC.update({f"/{name}": (name, "font/woff2")
+               for name in ("jakarta.woff2", "jakarta-ext.woff2")})
+ICON_CACHE = [("Cache-Control", "max-age=3600")]
 
 
 def csv_safe(text):
@@ -51,7 +54,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        if not any(key == "Cache-Control" for key, _ in extra):
+            self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", "default-src 'self'")
         for key, value in extra:
             self.send_header(key, value)
@@ -70,7 +74,14 @@ class Handler(BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path in STATIC:
             name, kind = STATIC[url.path]
-            return self.reply((WEB / name).read_bytes(), kind)
+            return self.reply((WEB / name).read_bytes(), kind,
+                              extra=ICON_CACHE if kind == "font/woff2" else ())
+        if url.path == "/api/icon":
+            path = apps.icon_file(query.get("app", ""))
+            if path is None:
+                return self.reply({"error": "no icon"}, status=404)
+            kind = "image/svg+xml" if path.suffix == ".svg" else "image/png"
+            return self.reply(path.read_bytes(), kind, extra=ICON_CACHE)
         db = database.connect(self.server.db_path)
         try:
             self.get_api(db, url.path, query)
@@ -101,12 +112,17 @@ class Handler(BaseHTTPRequestHandler):
                 name = f"usage-{report['from']}-to-{report['to']}.csv"
                 self.reply(to_csv(report), "text/csv", extra=[
                     ("Content-Disposition", f'attachment; filename="{name}"')])
+        elif path == "/api/app":
+            self.reply(queries.app_detail(
+                db, date.fromisoformat(query["from"]),
+                date.fromisoformat(query["to"]), query["name"]))
         elif path == "/api/config":
             self.reply({
                 "billing_day": int(database.get_setting(db, "billing_day", 1)),
                 "connections": [dict(r) for r in db.execute(
                     "SELECT * FROM connections ORDER BY name")],
-                "limits": [dict(r) for r in db.execute("SELECT * FROM limits")]})
+                "limits": [{**dict(r), "used": alerts.used(db, r, today)[1]}
+                           for r in db.execute("SELECT * FROM limits").fetchall()]})
         else:
             self.reply({"error": "not found"}, status=404)
 

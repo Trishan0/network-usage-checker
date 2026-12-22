@@ -3,7 +3,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import db as database
+from . import apps, db as database
 
 GROUPS = ("hour", "day", "week", "month", "year")
 # Coarsest imported data each grouping can place: 0 fine, 1 daily, 2 monthly.
@@ -80,22 +80,67 @@ def totals(rows):
     return {"rx": sum(r["rx"] for r in rows), "tx": sum(r["tx"] for r in rows)}
 
 
-def by_app(start, end, path=APPS_DB):
-    """Per-app totals from the optional root monitor, or None if not installed."""
+def by_app(start, end, path=APPS_DB, conns=None):
+    """Per-app totals from the optional root monitor, or None if not installed.
+
+    `local` is the part exchanged with the local network. `conns` limits the
+    result to those network profiles.
+    """
     if not Path(path).exists():
         return None
     db = None
     try:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
-        return [{"name": n, "rx": rx, "tx": tx} for n, rx, tx in db.execute(
-            "SELECT app, SUM(rx), SUM(tx) FROM app_usage WHERE bucket >= ? "
-            "AND bucket < ? GROUP BY app ORDER BY SUM(rx) + SUM(tx) DESC",
-            (start, end))]
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='app_traffic'").fetchone():
+            sql = ("SELECT app, SUM(rx), SUM(tx), SUM(lan * (rx + tx)) "
+                   "FROM app_traffic WHERE bucket >= ? AND bucket < ?")
+        elif conns is None:  # a monitor older than 0.2
+            sql = ("SELECT app, SUM(rx), SUM(tx), 0 FROM app_usage "
+                   "WHERE bucket >= ? AND bucket < ?")
+        else:
+            return []
+        values = [start, end]
+        if conns is not None:
+            sql += f" AND conn IN ({','.join('?' * len(conns)) or 'NULL'})"
+            values += conns
+        rows = [{"name": n, "rx": rx, "tx": tx, "local": local}
+                for n, rx, tx, local in db.execute(sql + " GROUP BY app", values)]
     except sqlite3.Error:
         return None
     finally:
         if db:
             db.close()
+    return apps.merge(rows, ("rx", "tx", "local"))
+
+
+def app_detail(db, first, last, name, path=APPS_DB):
+    """One app over a range: what it used per day and on which network."""
+    if not Path(path).exists():
+        return None
+    start, end = stamp(first), stamp(last + timedelta(days=1))
+    names = {r["id"]: display_name(r) for r in db.execute("SELECT * FROM connections")}
+    table = apps.installed()
+    days, networks = {}, {}
+    source = None
+    try:
+        source = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        for bucket, raw, conn, rx, tx in source.execute(
+                "SELECT bucket, app, conn, rx, tx FROM app_traffic "
+                "WHERE bucket >= ? AND bucket < ?", (start, end)):
+            if apps.resolve(raw, table)[0] != name:
+                continue
+            for totals_by, key in ((days, label(datetime.fromtimestamp(bucket), "day")),
+                                   (networks, names.get(conn, "Network not recorded"))):
+                item = totals_by.setdefault(key, {"name": key, "rx": 0, "tx": 0})
+                item["rx"] += rx
+                item["tx"] += tx
+    except sqlite3.Error:
+        return None
+    finally:
+        if source:
+            source.close()
+    return {"days": [days[k] for k in sorted(days, reverse=True)],
+            "networks": sorted(networks.values(), key=lambda i: -(i["rx"] + i["tx"]))}
 
 
 def report(db, first, last, group, network=None, apps_path=APPS_DB):
@@ -122,11 +167,15 @@ def report(db, first, last, group, network=None, apps_path=APPS_DB):
             series[key][1] += r["tx"]
     networks = by_network(db, start, end)
     chosen = [n for n in networks if not network or n["name"] == network]
-    apps = by_app(start, end, apps_path)
+    conns = None
+    if network:
+        conns = [r["id"] for r in db.execute("SELECT * FROM connections")
+                 if display_name(r) == network]
+    per_app = by_app(start, end, apps_path, conns)
     return {
         "from": first.isoformat(), "to": last.isoformat(), "group": group,
         "series": [{"label": k, "rx": v[0], "tx": v[1]} for k, v in series.items()],
-        "networks": networks, "total": totals(chosen), "apps": apps,
+        "networks": networks, "total": totals(chosen), "apps": per_app,
         "unplotted": unplotted,
     }
 
