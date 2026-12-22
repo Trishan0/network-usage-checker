@@ -15,6 +15,7 @@
     <a href="#history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>History</span></a>
     <a href="#apps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Apps</span></a>
     <a href="#networks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/></svg><span>Networks</span></a>
+    <a href="#quality"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><span>Quality</span></a>
     <a href="#limits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 7.5v9L12 21l-9-4.5v-9zM3 7.5 12 12l9-4.5M12 12v9"/></svg><span>Packages</span></a>
   </nav>
   <div class="month">
@@ -132,6 +133,23 @@
       <div class="card"><h2>Share</h2><div id="network-ring"></div></div>
     </div>
     <ul id="earlier" class="card list"></ul>
+  </section>
+
+  <section id="quality" class="view" hidden>
+    <div class="card">
+      <h2>Outage and quality log</h2>
+      <label class="check"><input type="checkbox" id="quality-on"> Check the connection about once a minute</label>
+      <p class="muted">Each check asks Ubuntu's connectivity server (connectivity-check.ubuntu.com) for a short reply, and tries 1.1.1.1 before calling it a failure. It uses roughly 1 MB a day (an estimate). Times are to that server, through your VPN if one is on.</p>
+      <p id="quality-now"></p>
+    </div>
+    <div class="card">
+      <h2>By network</h2>
+      <div class="scroll"><table id="quality-table"></table></div>
+    </div>
+    <div class="card">
+      <h2>Outages</h2>
+      <ul id="outage-list" class="list"></ul>
+    </div>
   </section>
 
   <section id="limits" class="view" hidden>

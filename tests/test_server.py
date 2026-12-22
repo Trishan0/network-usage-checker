@@ -37,7 +37,8 @@ class ServerTest(unittest.TestCase):
                      "/api/config", "/api/app?name=x&from=2026-01-01&to=2026-01-31",
                      "/api/usage?from=2026-01-01&to=2026-01-31",
                      "/api/export.csv?from=2026-01-01&to=2026-01-31",
-                     "/api/heatmap?from=2026-01-01&to=2026-01-31"):
+                     "/api/heatmap?from=2026-01-01&to=2026-01-31",
+                     "/api/quality?from=2026-01-01&to=2026-01-31"):
             self.assertEqual(self.status(path), 200, path)
         self.assertEqual(self.status("/api/usage?from=bad&to=bad"), 400)
 

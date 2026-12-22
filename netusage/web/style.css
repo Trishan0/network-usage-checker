@@ -213,6 +213,8 @@ td:first-child, th:first-child { text-align: left; }
 .heat-key i { width: 14px; height: 14px; border-radius: 4px; }
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .heat td, .heat th { position: relative; }
+#quality-table td, #quality-table th { padding: 9px 8px; }
+#quality-table td:first-child { white-space: normal; min-width: 130px; overflow-wrap: anywhere; }
 #error { background: var(--surface); border: 1px solid var(--bad); color: var(--bad); border-radius: 16px; padding: 12px 18px; }
 
 @media (max-width: 1100px) {

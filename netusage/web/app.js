@@ -515,6 +515,34 @@ async function showNetworks(mine) {
     el("span", { class: "value" }, size(sum(earlier))))] : []));
 }
 
+/* ---------- quality ---------- */
+
+const duration = (s) => s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+
+function qualityNow(data) {
+  const now = data.now || {};
+  $("quality-now").textContent = !data.on ? "Switched off." : now.failing ? "The internet is not answering now."
+    : now.last_ms ? `Last check answered in ${now.last_ms} ms.` : "Waiting for the next check.";
+}
+
+async function showQuality(mine) {
+  const data = await api("/api/quality?" + query(range()));
+  if (mine !== request) return;
+  $("quality-on").checked = data.on;
+  qualityNow(data);
+  const cells = (n) => [n.name, n.sent, n.sent ? (100 * n.lost / n.sent).toFixed(1) + "%" : "none",
+    n.ms === null ? "none" : n.ms + " ms", n.ms_max ? n.ms_max + " ms" : "none", n.outages,
+    n.down ? duration(n.down) : "none"];
+  $("quality-table").replaceChildren(
+    el("tr", {}, ...["Network", "Checks", "Failed", "Average", "Slowest", "Outages", "Time down"].map((h) => el("th", {}, h))),
+    ...(data.networks.length ? data.networks.map((n) => el("tr", {}, ...cells(n).map((c) => el("td", {}, String(c)))))
+      : [el("tr", {}, el("td", { colspan: 7 }, "No checks in this period."))]));
+  fill($("outage-list"), data.outages.map((o) => el("li", { class: "row plain boxed" },
+    title(o.network, o.kind === "connection" ? "The connection dropped and came back" : "Connected, but the internet did not answer"),
+    el("span", { class: "value" }, duration(o.seconds), el("span", { class: "sub" }, when(o.start))))),
+    "No outages recorded in this period.");
+}
+
 /* ---------- limits and settings ---------- */
 
 let config = { connections: [], limits: [] };
@@ -650,7 +678,7 @@ async function save(path, body) {
 /* ---------- navigation ---------- */
 
 const VIEWS = { overview: ["Overview", showOverview], history: ["History", showHistory],
-  apps: ["Apps", showApps], networks: ["Networks", showNetworks], limits: ["Packages and limits", showSettings] };
+  apps: ["Apps", showApps], networks: ["Networks", showNetworks], quality: ["Quality", showQuality], limits: ["Packages and limits", showSettings] };
 const view = () => Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : "overview";
 let request = 0;
 
@@ -692,6 +720,9 @@ $("spike").onsubmit = (e) => {
   const { on, gb } = e.target.elements;
   save("/api/spike", { on: on.checked, gb: gb.value });
 };
+$("quality-on").onchange = async (e) => {
+  try { await api("/api/quality", { on: e.target.checked }); render(); } catch (error) { explain(error); }
+};
 $("saver").onchange = (e) => save("/api/saver", { on: e.target.checked });
 $("package").elements.starts.onchange = () => {
   const { starts, ends } = $("package").elements;
@@ -709,6 +740,12 @@ setInterval(async () => {
   if (view() !== "limits" || document.hidden) return;
   try { saverState((await api("/api/config")).saver); } catch (error) { /* shown on the next load */ }
 }, 3000);
+
+// The quality page's status line follows the checks.
+setInterval(async () => {
+  if (view() !== "quality" || document.hidden) return;
+  try { qualityNow(await api("/api/quality?" + query(range()))); } catch (error) { /* shown on the next load */ }
+}, 5000);
 
 // The tiles update every 3 seconds; charts and lists once a minute, so hovering is not interrupted.
 setInterval(async () => {

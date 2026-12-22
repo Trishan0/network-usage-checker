@@ -98,6 +98,9 @@ class NetworkManager:
                 time.sleep(0.05)
         return None
 
+    def wifi_enabled(self):
+        return self._client.wireless_get_enabled()
+
     def primary(self):
         connection = self._client.get_primary_connection()
         return connection.get_uuid() if connection else None

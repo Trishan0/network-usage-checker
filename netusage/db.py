@@ -43,6 +43,12 @@ CREATE TABLE IF NOT EXISTS package_alerts(
 CREATE TABLE IF NOT EXISTS metered(conn_id TEXT PRIMARY KEY, original TEXT, boot_id TEXT);
 -- Apps already reported for the data spike they are in.
 CREATE TABLE IF NOT EXISTS spikes(app TEXT PRIMARY KEY);
+-- Quality checks per hour, and the outages they found.
+CREATE TABLE IF NOT EXISTS latency(
+  bucket INTEGER, conn_id TEXT, sent INTEGER, lost INTEGER, timed INTEGER,
+  ms_sum INTEGER, ms_max INTEGER, PRIMARY KEY(bucket, conn_id));
+CREATE TABLE IF NOT EXISTS outages(
+  id INTEGER PRIMARY KEY, conn_id TEXT, start INTEGER, end INTEGER, kind TEXT);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 """
 

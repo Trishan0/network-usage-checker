@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import alerts, apps, db as database
-from . import packages, queries, spikes
+from . import packages, quality, queries, spikes
 
 WEB = Path(__file__).parent / "web"
 PORT = 8765
@@ -122,6 +122,10 @@ class Handler(BaseHTTPRequestHandler):
             if not timedelta(0) <= last - first <= timedelta(days=3660):
                 raise ValueError("range too long for the heatmap")
             self.reply(queries.heatmap(db, first, last, query.get("network") or None))
+        elif path == "/api/quality":
+            self.reply({**quality.report(
+                db, date.fromisoformat(query["from"]), date.fromisoformat(query["to"])),
+                "now": self.server.live().get("quality")})
         elif path == "/api/app":
             self.reply(queries.app_detail(
                 db, date.fromisoformat(query["from"]),
@@ -191,6 +195,8 @@ class Handler(BaseHTTPRequestHandler):
             packages.delete(db, int(data["id"]))
         elif path == "/api/spike":
             spikes.save(db, data["on"], data["gb"])
+        elif path == "/api/quality":
+            database.set_setting(db, "quality_on", "1" if data["on"] is True else "")
         elif path == "/api/saver":
             database.set_setting(db, "data_saver", "1" if data["on"] is True else "")
         elif path == "/api/billing":
