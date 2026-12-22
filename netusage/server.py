@@ -15,6 +15,8 @@ WEB = Path(__file__).parent / "web"
 PORT = 8765
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
+STATIC.update({f"/{name}": (name, "font/woff2")
+               for name in ("jakarta.woff2", "jakarta-ext.woff2")})
 ICON_CACHE = [("Cache-Control", "max-age=3600")]
 
 
@@ -72,7 +74,8 @@ class Handler(BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path in STATIC:
             name, kind = STATIC[url.path]
-            return self.reply((WEB / name).read_bytes(), kind)
+            return self.reply((WEB / name).read_bytes(), kind,
+                              extra=ICON_CACHE if kind == "font/woff2" else ())
         if url.path == "/api/icon":
             path = apps.icon_file(query.get("app", ""))
             if path is None:
