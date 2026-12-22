@@ -5,11 +5,13 @@ Kept separate from the main tracker so that only this small program needs root.
 Traffic is measured at the socket, so it is credited to the app that sent it,
 not to the VPN that carries it. Loopback traffic is ignored.
 """
+import ipaddress
 import json
 import logging
 import os
 import re
 import signal
+import socket
 import sqlite3
 import struct
 import sys
@@ -54,6 +56,36 @@ static inline int scope_v6(unsigned int w0, unsigned int w1, unsigned int w2,
         return 1;
     return 0;
 }
+
+/* The address of a sockaddr (at least 24 bytes), as given to sendto. */
+static inline int scope_sockaddr(const unsigned char *sa) {
+    unsigned short family;
+    unsigned int w[4] = {0, 0, 0, 0};
+    __builtin_memcpy(&family, sa, sizeof(family));
+    if (family == 2) {
+        __builtin_memcpy(w, sa + 4, 4);
+        return w[0] ? scope_v4(w[0]) : -1;  /* 0.0.0.0 is this computer */
+    }
+    if (family == 10) {
+        __builtin_memcpy(w, sa + 8, 16);
+        return (w[0] | w[1] | w[2] | w[3]) ? scope_v6(w[0], w[1], w[2], w[3]) : -1;
+    }
+    return -1;
+}
+
+/* Where a received packet came from, read from its IP header (24 bytes). */
+static inline int scope_source(const unsigned char *ip) {
+    unsigned int w[4] = {0, 0, 0, 0};
+    if (ip[0] >> 4 == 4) {
+        __builtin_memcpy(w, ip + 12, 4);
+        return scope_v4(w[0]);
+    }
+    if (ip[0] >> 4 == 6) {
+        __builtin_memcpy(w, ip + 8, 16);
+        return scope_v6(w[0], w[1], w[2], w[3]);
+    }
+    return -1;
+}
 """
 
 # No kernel headers beyond ptrace: bcc's copies lag behind new kernels. The few
@@ -64,8 +96,9 @@ BPF_TEXT = r"""
 struct sock;
 struct key_t { u32 pid; u32 lan; };
 struct val_t { u64 rx; u64 tx; char comm[16]; };
+struct send_t { struct sock *sk; int scope; };
 BPF_HASH(traffic, struct key_t, struct val_t, 10240);
-BPF_HASH(sending, u64, struct sock *);
+BPF_HASH(sending, u64, struct send_t);
 BPF_HASH(receiving, u64, struct sock *);
 """ + SCOPE_C + r"""
 static int scope_of(struct sock *sk) {
@@ -84,8 +117,7 @@ static int scope_of(struct sock *sk) {
     return -1;  /* not an internet socket */
 }
 
-static void count(struct sock *sk, u64 rx, u64 tx) {
-    int scope = scope_of(sk);
+static void count(int scope, u64 rx, u64 tx) {
     if (scope < 0)
         return;
     struct key_t key = {};
@@ -105,18 +137,39 @@ static void count(struct sock *sk, u64 rx, u64 tx) {
 
 int send_entry(struct pt_regs *ctx, struct sock *sk) {
     u64 id = bpf_get_current_pid_tgid();
-    sending.update(&id, &sk);
+    struct send_t send = {};
+    send.sk = sk;
+    send.scope = scope_of(sk);
+    sending.update(&id, &send);
+    return 0;
+}
+
+/* UDP can name the destination in each call, with no address on the socket. */
+int udp_send_entry(struct pt_regs *ctx, struct sock *sk, void *msg) {
+    u64 id = bpf_get_current_pid_tgid();
+    struct send_t send = {};
+    void *name = 0;
+    send.sk = sk;
+    bpf_probe_read_kernel(&name, sizeof(name), msg);  /* msg_name comes first */
+    if (name) {
+        unsigned char address[24] = {};
+        bpf_probe_read_kernel(&address, sizeof(address), name);
+        send.scope = scope_sockaddr(address);
+    } else {
+        send.scope = scope_of(sk);
+    }
+    sending.update(&id, &send);
     return 0;
 }
 
 int send_return(struct pt_regs *ctx) {
     u64 id = bpf_get_current_pid_tgid();
-    struct sock **sk = sending.lookup(&id);
+    struct send_t *send = sending.lookup(&id);
     int sent = PT_REGS_RC(ctx);
-    if (sk) {
+    if (send) {
         /* udpv6 can call udp; deleting here counts that only once. */
         if (sent > 0)
-            count(*sk, 0, sent);
+            count(send->scope, 0, sent);
         sending.delete(&id);
     }
     return 0;
@@ -140,7 +193,7 @@ int recv_return(struct pt_regs *ctx) {
     int got = PT_REGS_RC(ctx);
     if (sk) {
         if (got > 0)
-            count(*sk, got, 0);
+            count(scope_of(*sk), got, 0);
         receiving.delete(&id);
     }
     return 0;
@@ -148,8 +201,16 @@ int recv_return(struct pt_regs *ctx) {
 
 int kprobe__skb_consume_udp(struct pt_regs *ctx, struct sock *sk,
                             struct sk_buff *skb, int len) {
-    if (len > 0)
-        count(sk, len, 0);
+    if (len > 0) {
+        char *base = (char *)skb;
+        unsigned char *head = 0;
+        u16 offset = 0;
+        unsigned char ip[24] = {};
+        bpf_probe_read_kernel(&head, sizeof(head), base + OFF_HEAD);
+        bpf_probe_read_kernel(&offset, sizeof(offset), base + OFF_NETWORK_HEADER);
+        bpf_probe_read_kernel(&ip, sizeof(ip), head + offset);
+        count(scope_source(ip), len, 0);
+    }
     return 0;
 }
 """
@@ -198,9 +259,13 @@ def member_offsets(btf, struct_name):
 
 def offset_flags():
     with open("/sys/kernel/btf/vmlinux", "rb") as f:
-        fields = member_offsets(f.read(), "sock_common")
-    return [f"-DOFF_{flag}={fields['skc_' + field]}" for flag, field in
-            (("FAMILY", "family"), ("DADDR", "daddr"), ("V6_DADDR", "v6_daddr"))]
+        btf = f.read()
+    sock = member_offsets(btf, "sock_common")
+    skb = member_offsets(btf, "sk_buff")
+    offsets = {"FAMILY": sock["skc_family"], "DADDR": sock["skc_daddr"],
+               "V6_DADDR": sock["skc_v6_daddr"], "HEAD": skb["head"],
+               "NETWORK_HEADER": skb["network_header"]}
+    return [f"-DOFF_{flag}={offset}" for flag, offset in offsets.items()]
 
 
 def process_name(pid, comm):
@@ -320,18 +385,90 @@ def network_finder():
     return current
 
 
-def main():
+def load():
+    """Compile the probes and attach them to the kernel."""
     from bcc import BPF
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    os.umask(0o022)  # the unprivileged dashboard has to read the database
     bpf = BPF(text=BPF_TEXT, cflags=offset_flags())
-    for function in ("tcp_sendmsg", "udp_sendmsg", "udpv6_sendmsg"):
-        bpf.attach_kprobe(event=function, fn_name="send_entry")
+    for function, entry in (("tcp_sendmsg", "send_entry"),
+                            ("udp_sendmsg", "udp_send_entry"),
+                            ("udpv6_sendmsg", "udp_send_entry")):
+        bpf.attach_kprobe(event=function, fn_name=entry)
         bpf.attach_kretprobe(event=function, fn_name="send_return",
                              maxactive=WAITING_CALLS)
     bpf.attach_kprobe(event="tcp_recvmsg", fn_name="recv_entry")
     bpf.attach_kretprobe(event="tcp_recvmsg", fn_name="recv_return",
                          maxactive=WAITING_CALLS)
+    return bpf
+
+
+def drain(traffic):
+    """Take the counters, deleting each as it is read so little is lost."""
+    taken = []
+    for key, value in list(traffic.items()):
+        taken.append((key, value))
+        del traffic[key]
+    return taken
+
+
+def udp_transfer(ip, connected, count=1000):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rx, \
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as tx:
+        rx.bind((ip, 0))
+        rx.settimeout(2)
+        if connected:
+            tx.connect(rx.getsockname())
+        for _ in range(count):
+            if connected:
+                tx.send(bytes(1000))
+            else:
+                tx.sendto(bytes(1000), rx.getsockname())
+            rx.recv(2000)
+
+
+def tcp_transfer(ip, size=1_000_000):
+    with socket.create_server((ip, 0)) as server, \
+            socket.create_connection(server.getsockname(), 5) as tx:
+        rx = server.accept()[0]
+        sender = threading.Thread(target=tx.sendall, args=(bytes(size),))
+        sender.start()
+        left = size
+        with rx:
+            rx.settimeout(5)
+            while left:
+                left -= len(rx.recv(65536)) or left
+        sender.join()
+
+
+def check():
+    """Load the probes, send known amounts and compare. Saves nothing."""
+    bpf = load()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.connect(("192.0.2.1", 9))  # sends nothing; picks our own address
+        ip = probe.getsockname()[0]
+    lan = int(ipaddress.ip_address(ip).is_private)
+    both = {lan: (1_000_000, 1_000_000)}
+    cases = (("UDP, connected", lambda: udp_transfer(ip, True), both),
+             ("UDP, not connected", lambda: udp_transfer(ip, False), both),
+             ("UDP inside this computer", lambda: udp_transfer("127.0.0.1", False), {}),
+             ("TCP", lambda: tcp_transfer(ip), both))
+    failed = 0
+    for name, run, expected in cases:
+        drain(bpf["traffic"])
+        run()
+        time.sleep(0.2)
+        got = {key.lan: (value.rx, value.tx) for key, value in drain(bpf["traffic"])
+               if key.pid == os.getpid()}
+        failed += got != expected
+        print(f"{'ok  ' if got == expected else 'FAIL'} {name}: {got}")
+    return 1 if failed else 0
+
+
+def main():
+    if "--check" in sys.argv:
+        return check()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    os.umask(0o022)  # the unprivileged dashboard has to read the database
+    bpf = load()
     db = open_db()
     traffic = bpf["traffic"]
     current_network = network_finder()
@@ -342,11 +479,10 @@ def main():
     last, compacted = time.monotonic(), None
     while not stop.wait(INTERVAL):
         samples = []
-        for key, value in list(traffic.items()):
+        for key, value in drain(traffic):
             comm = process_name(key.pid, value.comm.decode(errors="replace"))
             if comm not in CARRIERS:
                 samples.append((lookup(key.pid, comm), key.lan, value.rx, value.tx))
-            del traffic[key]
         now, mono = time.time(), time.monotonic()
         write_live(samples, max(mono - last, 1), now)
         last = mono
@@ -360,4 +496,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

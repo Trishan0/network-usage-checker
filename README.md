@@ -152,15 +152,26 @@ If `vnstat` was already installed, bring in what it recorded before the tracker:
 ## Per-app tracking (optional, experimental)
 
 It runs as root and uses eBPF. It has been run on Ubuntu 26.04 (kernel 7.0). A
-50 MB TCP transfer within one computer was recorded as 50.0 MB; UDP totals have
-not been measured.
+30 MB TCP download was recorded as 30.05 MB, a 10 MB upload as 10.02 MB, and UDP
+within one computer was exact to the byte. QUIC (HTTP/3) has not been measured.
+
+To test the probes on your kernel without saving anything:
+
+    sudo python3 appmon/netusage_apps.py --check
+
+App totals are smaller than network totals. The network also carries packet
+headers, acknowledgements and any VPN wrapping: in that test the uploads of
+acknowledgements came to about 9% of the size of a download, with Cloudflare
+WARP on.
 
     sudo apt install python3-bpfcc linux-headers-$(uname -r)
     sudo systemctl enable --now netusage-apps
     journalctl -u netusage-apps -f     # check that it started
 
-- Only TCP and UDP are counted, without packet headers, so app totals are lower
-  than network totals. TCP data moved by `splice` or zero-copy receive is missed.
+- Only TCP and UDP are counted, without packet headers. TCP data moved by
+  zero-copy receive or kernel TLS is not counted.
+- Before 0.14, UDP used without connecting first was recorded as internet
+  traffic even when it stayed local.
 - Each app is also split by network, and by local network versus internet.
   Containers and private addresses count as local.
 - Records older than 90 days are kept as one per day.

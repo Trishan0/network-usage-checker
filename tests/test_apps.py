@@ -18,7 +18,7 @@ class AppsTest(unittest.TestCase):
     def test_offsets_come_from_the_running_kernel(self):
         flags = apps.offset_flags()
         self.assertIn("-DOFF_DADDR=0", flags)
-        self.assertEqual(len(flags), 3)
+        self.assertEqual(len(flags), 5)
 
     def test_names(self):
         cases = {
@@ -59,6 +59,30 @@ class AppsTest(unittest.TestCase):
                 ("::ffff:192.168.1.1", 1), ("::ffff:1.1.1.1", 0)):
             w = words(address)
             self.assertEqual((c.v4 if len(w) == 1 else c.v6)(*w), want, address)
+
+    def test_scope_of_packets_and_send_addresses(self):
+        source = apps.SCOPE_C + \
+            "int to(const unsigned char *a) { return scope_sockaddr(a); }\n" \
+            "int source(const unsigned char *a) { return scope_source(a); }\n"
+        lib = self.tmp / "packet.so"
+        subprocess.run(["gcc", "-shared", "-fPIC", "-x", "c", "-", "-o", str(lib)],
+                       input=source, text=True, check=True)
+        c = ctypes.CDLL(str(lib))
+        for address, want in (("8.8.8.8", 0), ("192.168.1.4", 1), ("127.0.0.1", -1),
+                              ("0.0.0.0", -1), ("2606:4700::1111", 0), ("::1", -1),
+                              ("::", -1), ("fe80::1", 1)):
+            v6 = ":" in address
+            family = socket.AF_INET6 if v6 else socket.AF_INET
+            raw = socket.inet_pton(family, address)
+            head = int(family).to_bytes(2, sys.byteorder) + bytes(6 if v6 else 2)
+            self.assertEqual(c.to((head + raw).ljust(24, b"\0")), want, address)
+            if address in ("0.0.0.0", "::"):
+                continue
+            header = bytearray(40)
+            header[0] = 0x60 if v6 else 0x45
+            start = 8 if v6 else 12
+            header[start:start + len(raw)] = raw
+            self.assertEqual(c.source(bytes(header)), want, address)
 
     def report(self, path, conns=None):
         return queries.by_app(self.start, self.start + 86400, path, conns)
