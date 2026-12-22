@@ -15,7 +15,7 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.6.0_all.deb
+    sudo apt install ./dist/netusage_0.7.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
 Use one method, not both. After either, log out and in, then
@@ -46,6 +46,12 @@ The mark is temporary (`nmcli --temporary`): your saved Wi-Fi settings are not
 changed and a reboot clears it. A choice you made yourself is left alone. Snap
 apps may still update; `sudo snap set system refresh.metered=hold` delays that,
 for up to 60 days.
+
+## Spike alerts
+
+With per-app tracking installed, you get a notification when one app uses more
+than 2 GB within half an hour, so you can stop it. Local traffic is not counted.
+Change the size or switch it off on the Packages page.
 
 ## Import earlier usage
 
