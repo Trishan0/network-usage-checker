@@ -113,6 +113,36 @@ def by_app(start, end, path=APPS_DB, conns=None):
     return apps.merge(rows, ("rx", "tx", "local"))
 
 
+def app_detail(db, first, last, name, path=APPS_DB):
+    """One app over a range: what it used per day and on which network."""
+    if not Path(path).exists():
+        return None
+    start, end = stamp(first), stamp(last + timedelta(days=1))
+    names = {r["id"]: display_name(r) for r in db.execute("SELECT * FROM connections")}
+    table = apps.installed()
+    days, networks = {}, {}
+    source = None
+    try:
+        source = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        for bucket, raw, conn, rx, tx in source.execute(
+                "SELECT bucket, app, conn, rx, tx FROM app_traffic "
+                "WHERE bucket >= ? AND bucket < ?", (start, end)):
+            if apps.resolve(raw, table)[0] != name:
+                continue
+            for totals_by, key in ((days, label(datetime.fromtimestamp(bucket), "day")),
+                                   (networks, names.get(conn, "Network not recorded"))):
+                item = totals_by.setdefault(key, {"name": key, "rx": 0, "tx": 0})
+                item["rx"] += rx
+                item["tx"] += tx
+    except sqlite3.Error:
+        return None
+    finally:
+        if source:
+            source.close()
+    return {"days": [days[k] for k in sorted(days, reverse=True)],
+            "networks": sorted(networks.values(), key=lambda i: -(i["rx"] + i["tx"]))}
+
+
 def report(db, first, last, group, network=None, apps_path=APPS_DB):
     if group not in GROUPS:
         raise ValueError("unknown grouping")
