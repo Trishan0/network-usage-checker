@@ -41,6 +41,12 @@ class WeeklyTest(unittest.TestCase):
         self.assertEqual((data["total"], data["change"], data["network"]), (5 * GB, 25, "Home"))
         self.assertEqual([a["name"] for a in data["apps"]], ["big"])  # local is left out
 
+    def test_unknown_network_is_never_named(self):
+        database.save_connection(self.db, "earlier", "Earlier (network unknown)", "")
+        database.add_usage(self.db, at(10), "earlier", 9 * GB, 0)
+        self.use(9, 1)
+        self.assertIsNone(self.summary()["network"])
+
     def test_month_only_import_does_not_inflate_a_week(self):
         self.use(2, 1)
         self.use(10, 1)

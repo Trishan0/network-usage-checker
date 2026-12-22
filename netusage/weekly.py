@@ -51,6 +51,11 @@ def summary(db, today, apps_path=queries.APPS_DB):
                         reverse=True)
         apps = [{"name": name, "bytes": used} for used, name in ranked[:3] if used > 0]
     top = report["networks"][0] if whole and report["networks"] else None
+    # If most of it has no known network, naming the next one would mislead.
+    unnamed = {queries.display_name(r) for r in db.execute(
+        "SELECT * FROM connections WHERE id IN ('earlier', 'unknown')")}
+    if top and top["name"] in unnamed:
+        top = None
     return {
         "from": first.isoformat(), "to": (first + timedelta(days=6)).isoformat(),
         "total": total, "partial": not whole,
