@@ -15,7 +15,7 @@
     <a href="#history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>History</span></a>
     <a href="#apps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Apps</span></a>
     <a href="#networks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/></svg><span>Networks</span></a>
-    <a href="#limits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span>Limits</span></a>
+    <a href="#limits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 7.5v9L12 21l-9-4.5v-9zM3 7.5 12 12l9-4.5M12 12v9"/></svg><span>Packages</span></a>
   </nav>
   <div class="month">
     <span class="muted">This billing month</span>
@@ -90,7 +90,7 @@
     </div>
     <div class="split">
       <div class="card"><h2>Top apps today</h2><ul id="top-apps" class="list"></ul></div>
-      <div class="card"><h2>Limits</h2><ul id="overview-limits" class="list"></ul></div>
+      <div class="card"><h2>Packages and limits</h2><ul id="overview-limits" class="list"></ul></div>
     </div>
   </section>
 
@@ -130,6 +130,35 @@
   </section>
 
   <section id="limits" class="view" hidden>
+    <div class="split">
+      <div class="stack">
+        <div class="card">
+          <h2>Data packages</h2>
+          <p class="muted">Only this computer's usage is counted automatically. If phones or other devices share a package, correct the balance with the figure from your provider's app.</p>
+          <ul id="package-list" class="list"></ul>
+          <details id="old-packages" hidden><summary>Ended packages</summary><ul id="ended-list" class="list"></ul></details>
+        </div>
+      </div>
+      <form id="package" class="card fields">
+        <h2 id="package-title">Add a package</h2>
+        <input type="hidden" name="id">
+        <label>Network <select name="network" required></select></label>
+        <label>Name (optional) <input name="name" maxlength="40" placeholder="Monthly 50GB"></label>
+        <label>Size in GB <input name="gb" type="number" min="0.01" step="0.01" required></label>
+        <label>Data left now, GB <input name="left_gb" type="number" min="0" step="0.01" placeholder="from your provider"></label>
+        <label>Starts <input name="starts" type="datetime-local" required></label>
+        <label>Expires <input name="ends" type="datetime-local" required></label>
+        <label class="check"><input type="checkbox" id="has-night"> Separate night data</label>
+        <fieldset id="night-fields" class="fields" hidden disabled>
+          <label>Night GB <input name="night_gb" type="number" min="0.01" step="0.01" required></label>
+          <label>Night data left, GB <input name="night_left_gb" type="number" min="0" step="0.01"></label>
+          <label>From hour <input name="night_from" type="number" min="0" max="23" value="0" required></label>
+          <label>To hour <input name="night_to" type="number" min="0" max="23" value="8" required></label>
+        </fieldset>
+        <button type="submit" class="primary" id="package-save">Add package</button>
+        <button type="button" id="package-cancel" hidden>Cancel</button>
+      </form>
+    </div>
     <div class="split">
       <div class="card">
         <h2>Data limits</h2>
