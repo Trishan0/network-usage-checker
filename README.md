@@ -137,6 +137,12 @@ before, the apps that used most and the main network. A notification with the
 same figures arrives once, on Monday morning or when the computer is next on.
 Weeks without complete records are labelled and not compared.
 
+## Notifications
+
+The Packages page switches each kind on or off: data limits, packages, the data
+saver and the weekly summary, plus spike alerts. A warning that came due while
+its kind was off is not sent later.
+
 ## Backup and restore
 
 On the Packages page, download a backup: one file with your usage history,

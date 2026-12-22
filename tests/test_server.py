@@ -75,6 +75,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.status("/api/package", {"network": "none"}, **json_type), 400)
         self.assertEqual(self.status("/api/package/delete", {"id": 1}, **json_type), 200)
         self.assertEqual(self.status("/api/saver", {"on": True}, **json_type), 200)
+        self.assertEqual(self.status("/api/notify", {"kind": "weekly", "on": False}, **json_type), 200)
+        self.assertEqual(self.status("/api/notify", {"kind": "other", "on": False}, **json_type), 400)
         self.assertEqual(self.status("/api/spike", {"on": True, "gb": "1"}, **json_type), 200)
         self.assertEqual(self.status("/api/spike", {"on": True, "gb": "nan"}, **json_type), 400)
 

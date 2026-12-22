@@ -1,9 +1,10 @@
 import sqlite3
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
-from netusage import backup, db as database
+from netusage import alerts, backup, db as database
 from netusage.collector import Collector
 
 
@@ -65,6 +66,17 @@ class BackupTest(unittest.TestCase):
         backup.restore(self.db, self.file)
         counters(900_200)
         self.assertEqual(collector.tick(1_800_002_000), (200, 0))
+
+    def test_switched_off_notifications_stay_quiet(self):
+        sent = []
+        send = alerts.gated(self.db, "limits", lambda *a: sent.append(a))
+        self.db.execute("INSERT INTO limits VALUES(1,'day','all','',1)")
+        database.set_setting(self.db, "notify_limits", "")
+        day = date.fromtimestamp(1_800_000_000)
+        alerts.check(self.db, day, send)
+        database.set_setting(self.db, "notify_limits", "1")
+        alerts.check(self.db, day, send)
+        self.assertEqual(sent, [])  # recorded while off, so no backlog
 
     def test_bad_files_change_nothing(self):
         other = self.tmp / "other.db"
