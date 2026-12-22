@@ -15,7 +15,7 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.8.0_all.deb
+    sudo apt install ./dist/netusage_0.9.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
 Use one method, not both. After either, log out and in, then
@@ -59,6 +59,11 @@ The GNOME widget shows today's total and the download speed. Its menu adds the
 connected network's package (data left, and when it runs out or expires), the
 apps using data now and today's usage per network. After updating the widget,
 log out and back in.
+
+## Heatmap
+
+History shows the average data used in each hour of each weekday, for ranges of a
+week or longer. It uses hourly records only, so older daily imports are left out.
 
 ## Import earlier usage
 

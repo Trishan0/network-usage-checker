@@ -3,7 +3,7 @@ import csv
 import io
 import json
 import time
-from datetime import date
+from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -117,6 +117,11 @@ class Handler(BaseHTTPRequestHandler):
                 name = f"usage-{report['from']}-to-{report['to']}.csv"
                 self.reply(to_csv(report), "text/csv", extra=[
                     ("Content-Disposition", f'attachment; filename="{name}"')])
+        elif path == "/api/heatmap":
+            first, last = (date.fromisoformat(query[k]) for k in ("from", "to"))
+            if not timedelta(0) <= last - first <= timedelta(days=3660):
+                raise ValueError("range too long for the heatmap")
+            self.reply(queries.heatmap(db, first, last, query.get("network") or None))
         elif path == "/api/app":
             self.reply(queries.app_detail(
                 db, date.fromisoformat(query["from"]),
