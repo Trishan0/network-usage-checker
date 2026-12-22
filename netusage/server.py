@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import db as database
+from . import apps, db as database
 from . import queries
 
 WEB = Path(__file__).parent / "web"
@@ -71,6 +71,12 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in STATIC:
             name, kind = STATIC[url.path]
             return self.reply((WEB / name).read_bytes(), kind)
+        if url.path == "/api/icon":
+            path = apps.icon_file(query.get("app", ""))
+            if path is None:
+                return self.reply({"error": "no icon"}, status=404)
+            kind = "image/svg+xml" if path.suffix == ".svg" else "image/png"
+            return self.reply(path.read_bytes(), kind)
         db = database.connect(self.server.db_path)
         try:
             self.get_api(db, url.path, query)

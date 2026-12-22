@@ -40,6 +40,15 @@ async function api(path, body) {
   return data;
 }
 
+function appName(name) {
+  const icon = el("img", null, { alt: "", width: 18, height: 18, class: "icon",
+    src: "/api/icon?app=" + encodeURIComponent(name) });
+  icon.onload = () => icon.classList.add("loaded");  // no broken-image mark
+  const wrap = el("span");
+  wrap.append(icon, el("span", name));
+  return wrap;
+}
+
 const usageRows = (rows) => rows.map((r) =>
   [r.name ?? r.label, size(r.rx), size(r.tx), size(r.rx + r.tx)]);
 const HEAD = (first) => [first, "Download", "Upload", "Total"];
@@ -113,14 +122,15 @@ async function load() {
     table($("history"), HEAD("Period"), usageRows(data.series.filter((p) => p.rx + p.tx).reverse()),
       "No usage recorded in this range.");
     table($("networks"), HEAD("Network"), usageRows(data.networks), "Nothing recorded yet.");
-    const apps = [...(data.apps || [])];
-    if (apps.length && !$("network").value) {
-      const gap = (k) => Math.max(0, data.total[k] - apps.reduce((sum, a) => sum + a[k], 0));
-      apps.push({ name: "System / other", rx: gap("rx"), tx: gap("tx") });
+    const list = [...(data.apps || [])];
+    if (list.length) {
+      const gap = (k) => Math.max(0, data.total[k] - list.reduce((sum, a) => sum + a[k], 0));
+      list.push({ name: "System / other", rx: gap("rx"), tx: gap("tx"), local: null });
     }
-    table($("apps"), HEAD("App"), usageRows(apps), data.apps === null
-      ? "Per-app tracking is not installed. See the README."
-      : "Nothing recorded in this range.");
+    table($("apps"), [...HEAD("App"), "Local"], list.map((a) => [appName(a.name),
+      size(a.rx), size(a.tx), size(a.rx + a.tx), a.local === null ? "" : size(a.local)]),
+      data.apps === null ? "Per-app tracking is not installed. See the README."
+        : "Nothing recorded in this range.");
   } catch (error) {
     $("error").textContent = "Could not load: " + error.message;
   }
@@ -144,6 +154,9 @@ async function refresh() {
   try {
     const [live, summary] = await Promise.all([api("/api/live"), api("/api/summary")]);
     $("live").textContent = `${live.networks.join(", ") || "Not connected"}  ↓ ${size(live.rx_rate)}/s  ↑ ${size(live.tx_rate)}/s`;
+    table($("now"), ["App", "Download", "Upload"], (live.apps || []).map((a) =>
+      [appName(a.name), size(a.rx_rate) + "/s", size(a.tx_rate) + "/s"]),
+      "No app is moving data, or per-app tracking is not installed.");
     $("cards").replaceChildren(...[["day", "Today"], ["week", "This week"], ["month", "This month"]].map(([key, title]) => {
       const s = summary[key], card = el("div", null, { class: "card" });
       card.append(el("span", title), el("b", size(s.rx + s.tx)),

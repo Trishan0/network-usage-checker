@@ -15,6 +15,11 @@
   <section class="cards" id="cards"></section>
 
   <section class="panel">
+    <h2>Using data now</h2>
+    <table id="now"></table>
+  </section>
+
+  <section class="panel">
     <form id="range" class="filters">
       <div id="presets">
         <button type="button" data-preset="today">Hourly</button>
@@ -41,9 +46,10 @@
     <details><summary>Table view (history)</summary><table id="history"></table></details>
   </section>
 
-  <section class="two">
+  <section>
     <div class="panel"><h2>By network</h2><table id="networks"></table></div>
-    <div class="panel"><h2>By app (all networks)</h2><table id="apps"></table></div>
+    <div class="panel"><h2>By app</h2><table id="apps"></table>
+      <p class="note">"Local" is the part exchanged with your own network or containers. It does not use your data package, but network totals and limits include it.</p></div>
   </section>
 
   <section class="panel">

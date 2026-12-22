@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import date
 
-from . import alerts, db as database, history, net, queries, server
+from . import alerts, apps, db as database, history, net, queries, server
 from .collector import Collector
 
 INTERVAL = 2
@@ -16,7 +16,7 @@ def run(port):
     db = database.connect()
     collector = Collector(db, net.NetworkManager())
     state = {"rx_rate": 0, "tx_rate": 0, "networks": []}
-    web = server.make_server(lambda: dict(state), port)
+    web = server.make_server(lambda: {**state, "apps": apps.live()}, port)
     threading.Thread(target=web.serve_forever, daemon=True).start()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):

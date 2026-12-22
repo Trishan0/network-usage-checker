@@ -50,9 +50,13 @@ its totals have not been checked against a known transfer.
     journalctl -u netusage-apps -f     # check that it started
 
 - Only TCP and UDP are counted, without packet headers, so app totals are lower
-  than network totals.
-- App totals are not split by network.
-- Traffic between local containers is included.
+  than network totals. TCP data moved by `splice` or zero-copy receive is missed.
+- Each app is also split by network, and by local network versus internet.
+  Containers and private addresses count as local.
+- Records older than 90 days are kept as one per day.
+- Version 0.1 overcounted TCP downloads, in some programs many times over.
+  To discard app records: `sudo systemctl stop netusage-apps`,
+  `sudo rm /var/lib/netusage/apps.db`, then start the service again.
 - App names and byte counts in `/var/lib/netusage/apps.db` are readable by
   every user of the computer.
 

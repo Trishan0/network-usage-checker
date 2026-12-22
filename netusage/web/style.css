@@ -47,3 +47,6 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
 td input { width: 100%; }
 @media (max-width: 720px) { .cards, .two { grid-template-columns: 1fr; } }
 #connections td.n, #connections th.n { text-align: left; }
+.icon { vertical-align: -4px; margin-right: 8px; }
+.icon { visibility: hidden; }
+.icon.loaded { visibility: visible; }
