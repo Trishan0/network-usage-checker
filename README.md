@@ -19,6 +19,8 @@ GNOME top-bar widget.
 - Data packages, limits and alerts for sudden heavy use.
 - Speed test, outage log, weekly summary and CSV export.
 - A top-bar widget with today's total and live speed.
+- Light and dark themes. The dashboard follows the system unless you pick one
+  in the sidebar; the choice is remembered in that browser.
 
 Needs NetworkManager, Python 3.11+, and GNOME 46+ for the widget.
 
@@ -31,7 +33,7 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.12.0_all.deb
+    sudo apt install ./dist/netusage_0.13.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
 Use one method, not both. After either, log out and in, then
