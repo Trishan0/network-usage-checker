@@ -34,6 +34,17 @@ class NetworkManager:
         self._context = GLib.MainContext.default()
         self._client = NM.Client.new(None)
 
+    def wifi_profiles(self):
+        """Map SSID -> (profile uuid, profile name, type) for saved Wi-Fi."""
+        found = {}
+        for profile in self._client.get_connections():
+            wireless = profile.get_setting_wireless()
+            if wireless and wireless.get_ssid():
+                ssid = wireless.get_ssid().get_data().decode(errors="replace")
+                found[ssid] = (profile.get_uuid(), profile.get_id(),
+                               profile.get_connection_type())
+        return found
+
     def active(self):
         """Map interface name -> (profile uuid, profile name, type)."""
         while self._context.iteration(False):

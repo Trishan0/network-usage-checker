@@ -1,4 +1,4 @@
-"""Command line: `python3 -m netusage [run|status]`."""
+"""Command line: `python3 -m netusage [run|status|import]`."""
 import argparse
 import logging
 import signal
@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import date
 
-from . import alerts, db as database, net, queries, server
+from . import alerts, db as database, history, net, queries, server
 from .collector import Collector
 
 INTERVAL = 2
@@ -53,14 +53,32 @@ def status():
             print(f"  {n['name']:<28}{alerts.human(n['rx'] + n['tx']):>11}")
 
 
+def import_history(dry_run):
+    rows = history.run(database.connect(), dry_run)
+    by_name = {}
+    for _, _, conn, rx, tx in rows:
+        by_name[conn[1]] = by_name.get(conn[1], 0) + rx + tx
+    print("Would import:" if dry_run else "Imported:")
+    for name, amount in sorted(by_name.items(), key=lambda i: -i[1]):
+        print(f"  {name:<28}{alerts.human(amount):>12}")
+    print(f"  {'Total':<28}{alerts.human(sum(by_name.values())):>12}")
+
+
 def main():
     parser = argparse.ArgumentParser(prog="netusage")
     parser.add_argument("command", nargs="?", default="status",
-                        choices=("run", "status"))
+                        choices=("run", "status", "import"))
+    parser.add_argument("--dry-run", action="store_true",
+                        help="with import: show the result without saving")
     parser.add_argument("--port", type=int, default=server.PORT)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    run(args.port) if args.command == "run" else status()
+    if args.command == "run":
+        run(args.port)
+    elif args.command == "import":
+        import_history(args.dry_run)
+    else:
+        status()
 
 
 main()

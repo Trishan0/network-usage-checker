@@ -24,6 +24,22 @@ Use one method, not both. After either, log out and in, then
 Dashboard: <http://127.0.0.1:8765>. Terminal summary: `netusage status`
 (package install only).
 
+## Import earlier usage
+
+If `vnstat` was already installed, bring in what it recorded before the tracker:
+
+    python3 -m netusage import --dry-run    # preview
+    python3 -m netusage import
+
+- It stops where live tracking began, and running it again only adds newer time.
+- Wi-Fi names come from the NetworkManager log, so they reach back only as far
+  as that log. A switch inside a 5-minute step makes the split an estimate.
+- Everything older is listed as "Earlier (network unknown)".
+- Old data exists only per day or month. A month total is dated at the start of
+  the month, so a custom range that begins later leaves it out.
+- There is no per-app history to import.
+- Only adapters present now are imported.
+
 ## Per-app tracking (optional, experimental)
 
 It runs as root and uses eBPF. It has not yet been run on a real system.
