@@ -1,0 +1,54 @@
+# Network Usage
+
+Data usage tracker for Ubuntu and Debian: usage per network (each Wi-Fi by name),
+hourly to yearly and custom ranges, limits with notifications, a dashboard and a
+GNOME top-bar widget.
+
+Needs NetworkManager, Python 3.11+, and GNOME 46+ for the widget.
+
+## Install
+
+For your user only (no root):
+
+    ./scripts/install.sh
+
+Or as a package (needed for per-app tracking):
+
+    ./packaging/build-deb.sh
+    sudo apt install ./dist/netusage_0.1.0_all.deb
+    systemctl --user daemon-reload && systemctl --user start netusage
+
+Use one method, not both. After either, log out and in, then
+`gnome-extensions enable netusage@trishan0`.
+
+Dashboard: <http://127.0.0.1:8765>. Terminal summary: `netusage status`
+(package install only).
+
+## Per-app tracking (optional, experimental)
+
+It runs as root and uses eBPF. It has not yet been run on a real system.
+
+    sudo apt install python3-bpfcc
+    sudo systemctl enable --now netusage-apps
+    journalctl -u netusage-apps -f     # check that it started
+
+- Only TCP and UDP are counted, without packet headers, so app totals are lower
+  than network totals.
+- App totals are not split by network.
+- Traffic between local containers is included.
+- App names and byte counts in `/var/lib/netusage/apps.db` are readable by
+  every user of the computer.
+
+## Notes
+
+- Only physical adapters are counted, so VPN and Docker traffic is not doubled.
+- History starts when the tracker is installed.
+- 1 GB = 1024 MB.
+- Usage is read every 2 seconds. Bytes in that window during a network switch
+  go to the previous network.
+- Data is stored in `~/.local/share/netusage/usage.db`; back up that file.
+
+## Development
+
+    python3 -m unittest
+    python3 -m netusage run
