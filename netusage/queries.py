@@ -82,14 +82,18 @@ def by_app(start, end, path=APPS_DB):
     """Per-app totals from the optional root monitor, or None if not installed."""
     if not Path(path).exists():
         return None
-    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    db = None
     try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
         return [{"name": n, "rx": rx, "tx": tx} for n, rx, tx in db.execute(
             "SELECT app, SUM(rx), SUM(tx) FROM app_usage WHERE bucket >= ? "
             "AND bucket < ? GROUP BY app ORDER BY SUM(rx) + SUM(tx) DESC",
             (start, end))]
+    except sqlite3.Error:
+        return None
     finally:
-        db.close()
+        if db:
+            db.close()
 
 
 def report(db, first, last, group, network=None, apps_path=APPS_DB):

@@ -1,0 +1,14 @@
+[Unit]
+Description=Per-app network usage monitor
+
+[Service]
+ExecStart=/usr/bin/python3 -P /usr/lib/netusage/netusage_apps.py
+StateDirectory=netusage
+StateDirectoryMode=0755
+Restart=on-failure
+RestartSec=10
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
