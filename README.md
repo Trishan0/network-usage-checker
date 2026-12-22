@@ -15,7 +15,7 @@ For your user only (no root):
 Or as a package (needed for per-app tracking):
 
     ./packaging/build-deb.sh
-    sudo apt install ./dist/netusage_0.9.0_all.deb
+    sudo apt install ./dist/netusage_0.10.0_all.deb
     systemctl --user daemon-reload && systemctl --user start netusage
 
 Use one method, not both. After either, log out and in, then
@@ -64,6 +64,15 @@ log out and back in.
 
 History shows the average data used in each hour of each weekday, for ranges of a
 week or longer. It uses hourly records only, so older daily imports are left out.
+
+## Outage and quality log
+
+Off by default; switch it on from the Quality page. About once a minute the
+tracker asks `connectivity-check.ubuntu.com` for a short reply (and tries
+`1.1.1.1` before counting a failure), using roughly 1 MB a day (an estimate).
+Three failures in a row are logged as an outage. A dropped connection is logged
+if the same network returns within half an hour, which includes one you
+disconnected by hand. Suspend and switching Wi-Fi off are not outages.
 
 ## Import earlier usage
 

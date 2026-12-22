@@ -8,6 +8,7 @@ from datetime import date
 
 from . import alerts, apps, db as database, history, net, queries, server, spikes
 from .collector import Collector
+from .quality import Quality, asleep
 from .saver import Saver
 
 INTERVAL = 2
@@ -19,8 +20,10 @@ def run(port):
     collector = Collector(db, manager)
     saver = Saver(db, manager, collector.boot, alerts.notify)
     state = {"rx_rate": 0, "tx_rate": 0, "networks": []}
+    quality = Quality(db)
     web = server.make_server(
-        lambda: {**state, "apps": apps.live(), "saver": saver.report}, port)
+        lambda: {**state, "apps": apps.live(), "saver": saver.report,
+                 "quality": quality.status}, port)
     threading.Thread(target=web.serve_forever, daemon=True).start()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -48,6 +51,12 @@ def run(port):
             saver.tick(int(time.time()), collector.active_names)
         except Exception:
             logging.exception("data saver failed; retrying")
+        try:
+            active, primary = collector.active_names, manager.primary()
+            conn = primary if primary in active else next(iter(active), None)
+            quality.tick(time.time(), asleep(), conn, manager.wifi_enabled())
+        except Exception:
+            logging.exception("quality check failed; retrying")
         if time.monotonic() >= next_spike_check:
             next_spike_check = time.monotonic() + 60
             try:
