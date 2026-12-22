@@ -20,6 +20,9 @@ from datetime import datetime
 DB_PATH = "/var/lib/netusage/apps.db"
 LIVE_PATH = "/run/netusage/live.json"
 KEEP_DETAIL_DAYS = 90
+# Calls that can be blocked inside a hooked function at once. Every idle TCP
+# connection waiting for data holds one; past the limit its bytes are missed.
+WAITING_CALLS = 4096
 BUCKET = 900
 INTERVAL = 5
 # Cloudflare WARP re-sends everything the apps already sent.
@@ -124,7 +127,9 @@ int send_return(struct pt_regs *ctx) {
 int recv_entry(struct pt_regs *ctx, struct sock *sk, void *msg, size_t len,
                int flags) {
     u64 id = bpf_get_current_pid_tgid();
-    if (!(flags & 2))  /* MSG_PEEK: the same bytes are read again later */
+    if (flags & 2)  /* MSG_PEEK: the same bytes are read again later */
+        receiving.delete(&id);
+    else
         receiving.update(&id, &sk);
     return 0;
 }
@@ -322,9 +327,11 @@ def main():
     bpf = BPF(text=BPF_TEXT, cflags=offset_flags())
     for function in ("tcp_sendmsg", "udp_sendmsg", "udpv6_sendmsg"):
         bpf.attach_kprobe(event=function, fn_name="send_entry")
-        bpf.attach_kretprobe(event=function, fn_name="send_return")
+        bpf.attach_kretprobe(event=function, fn_name="send_return",
+                             maxactive=WAITING_CALLS)
     bpf.attach_kprobe(event="tcp_recvmsg", fn_name="recv_entry")
-    bpf.attach_kretprobe(event="tcp_recvmsg", fn_name="recv_return")
+    bpf.attach_kretprobe(event="tcp_recvmsg", fn_name="recv_return",
+                         maxactive=WAITING_CALLS)
     db = open_db()
     traffic = bpf["traffic"]
     current_network = network_finder()
