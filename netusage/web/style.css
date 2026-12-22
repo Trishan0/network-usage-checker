@@ -27,6 +27,7 @@ h1 { font-size: 16px; margin: 0; }
 nav { display: flex; flex-wrap: wrap; gap: 4px; }
 nav a { padding: 6px 14px; border-radius: 8px; color: var(--ink); text-decoration: none; font-weight: 500; }
 nav a:hover { background: var(--hover); }
+.filter { text-align: center; margin: 0 0 16px; }
 nav a[aria-current] { background: var(--control); }
 main { max-width: 760px; margin: 0 auto; padding: 24px 20px 64px; }
 h2 { font-size: 15px; margin: 40px 0 12px; text-wrap: balance; }
@@ -97,6 +98,7 @@ dd span { display: block; color: var(--quiet); font-size: 13px; }
 .segmented button { background: none; }
 .segmented button[aria-pressed="true"] { background: var(--card); font-weight: 600;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
+@media (prefers-color-scheme: dark) { .segmented button[aria-pressed="true"] { background: #5e5e66; } }
 #stepper { display: flex; align-items: center; justify-content: space-between; margin: 16px 0; }
 #stepper h2 { margin: 0; font-size: 18px; }
 .round { width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; }

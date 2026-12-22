@@ -363,7 +363,7 @@ async function render() {
   const current = view(), mine = ++request;
   for (const id of VIEWS) $(id).hidden = id !== current;
   for (const a of document.querySelectorAll("nav a"))
-    a.toggleAttribute("aria-current", a.hash === "#" + current);
+    a.hash === "#" + current ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   $("period").hidden = !["history", "usage"].includes(current);
   try {
     if (current === "overview") await refreshOverview();
@@ -371,14 +371,25 @@ async function render() {
     else {
       const r = range();
       syncPicker(r);
-      const data = await api("/api/usage?" + query(r));
+      let only = {};
+      if (current === "history") {
+        const names = [...new Set((await api("/api/config")).connections.map((c) => c.alias || c.name))];
+        const chosen = names.includes($("network").value) ? $("network").value : "";
+        $("network").replaceChildren(el("option", { value: "" }, "All networks"),
+          ...names.map((n) => el("option", { value: n }, n)));
+        $("network").value = chosen;
+        if (chosen) only = { network: chosen };
+      }
+      const data = await api("/api/usage?" + query(r, only));
       if (mine !== request) return;  // a newer choice is already loading
-      $("export").href = "/api/export.csv?" + query(r);
+      $("export").href = "/api/export.csv?" + query(r, only);
       current === "history" ? showHistory(data) : showUsage(data, r);
     }
     fail("");
   } catch (error) {
-    if (mine === request) fail("Could not load: " + error.message + ". Check that the tracker is running: systemctl --user status netusage");
+    // fetch() throws a TypeError only when the tracker cannot be reached.
+    if (mine === request) fail("Could not load: " + error.message + (error instanceof TypeError
+      ? ". Check that the tracker is running: systemctl --user status netusage" : ""));
   }
 }
 
@@ -386,6 +397,7 @@ document.querySelector(".segmented").onclick = (e) => { if (e.target.dataset.per
 $("previous").onclick = () => { state.offset -= 1; render(); };
 $("next").onclick = () => { state.offset += 1; render(); };
 $("custom").onchange = () => { if ($("from").value && $("to").value) render(); };
+$("network").onchange = render;
 $("custom").onsubmit = (e) => e.preventDefault();
 $("limit").elements.scope.onchange = targets;
 $("limit").onsubmit = (e) => { e.preventDefault(); save("/api/limit", Object.fromEntries(new FormData(e.target))); };
