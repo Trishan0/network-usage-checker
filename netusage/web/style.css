@@ -68,7 +68,7 @@ header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-betwe
 .tile h2 { font-weight: 600; }
 .violet { background: #5a48e8; color: #fff; display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; align-items: flex-end; align-content: space-between; }
 .violet h2 { font-size: 18px; }
-#overview .violet { flex-direction: column; align-items: stretch; }
+#overview .violet { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
 #overview .spark { flex: 0 0 auto; max-width: none; }
 #history .violet { flex-direction: column; align-items: flex-start; justify-content: flex-start; }
 .yellow { background: #ffc53d; color: #241a00; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }

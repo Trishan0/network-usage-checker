@@ -24,7 +24,10 @@ async function api(path, body) {
   return data;
 }
 
+let offline = false;  // true while the message on screen came from the live timer
+
 function fail(message) {
+  offline = false;
   $("error").textContent = message || "";
   $("error").hidden = !message;
 }
@@ -546,7 +549,13 @@ window.onresize = () => { for (const [box, args] of charts) if (box.clientWidth)
 // The tiles update every 3 seconds; charts and lists once a minute, so hovering is not interrupted.
 setInterval(async () => {
   if (view() !== "overview" || document.hidden) return;
-  try { liveApps = (await refreshLive()).apps || []; fail(""); } catch (error) { explain(error); }
+  try {
+    liveApps = (await refreshLive()).apps || [];
+    if (offline) fail("");  // leave messages about the chosen range alone
+  } catch (error) {
+    explain(error);
+    offline = true;
+  }
 }, 3000);
 setInterval(() => { if (view() === "overview" && !document.hidden) render(); }, 60000);
 
