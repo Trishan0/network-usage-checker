@@ -125,7 +125,7 @@ async function load() {
     const list = [...(data.apps || [])];
     if (list.length) {
       const gap = (k) => Math.max(0, data.total[k] - list.reduce((sum, a) => sum + a[k], 0));
-      list.push({ name: "System / other", rx: gap("rx"), tx: gap("tx"), local: null });
+      list.push({ name: "Not recorded per app (approximate)", rx: gap("rx"), tx: gap("tx"), local: null });
     }
     table($("apps"), [...HEAD("App"), "Local"], list.map((a) => [appName(a.name),
       size(a.rx), size(a.tx), size(a.rx + a.tx), a.local === null ? "" : size(a.local)]),
